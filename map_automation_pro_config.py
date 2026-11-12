@@ -517,7 +517,7 @@ MAPS = [
     ),
     MapSpec(
         code="MA901",
-        output_name="country-overview-with-admin1-and-boundaries",
+        output_name="country-overview-with-admin1-and-boundaries-ES",
         title="Panorama del país con límites de estados y topografía",
         summary="Panorama del país con la topografía",
         layers=[
