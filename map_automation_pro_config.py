@@ -19,6 +19,10 @@ TEST_MODE = True
 
 # Map codes to build on this run. None builds every map in MAPS below.
 MAPS_TO_RUN = ["MA801"]
+# English and Spanish versions together. MA901 needs Spanish texts (_ES
+# fields) in event_description.json, e.g. in the Venezuela test copy, not
+# Nepal's or Mozambique's:
+# MAPS_TO_RUN = ["MA801", "MA901"]
 
 
 # --- Questions asked at the start of a run ------------------------------------
