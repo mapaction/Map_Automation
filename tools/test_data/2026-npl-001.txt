@@ -65,7 +65,6 @@ GIS/2_Active_Data/207_carto/wrl_carto_ext_py_s0_esri_pp_globalBackground.shp
 GIS/2_Active_Data/207_carto/wrl_carto_ext_py_s0_esri_pp_globalBackground.shp.xml
 GIS/2_Active_Data/207_carto/wrl_carto_ext_py_s0_esri_pp_globalBackground.shx
 GIS/2_Active_Data/211_elev/npl_elev_dem_ras_s0_srtm_pp_elevation90m.tif
-GIS/2_Active_Data/211_elev/npl_elev_dem_ras_s0_srtm_pp_elevation90m.tif.aux.xml
 GIS/2_Active_Data/211_elev/npl_elev_dtm_ras_s0_gmted_pp_250m.tfw
 GIS/2_Active_Data/211_elev/npl_elev_dtm_ras_s0_gmted_pp_250m.tif
 GIS/2_Active_Data/211_elev/npl_elev_dtm_ras_s0_gmted_pp_250m.tif.aux.xml

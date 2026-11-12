@@ -46,7 +46,10 @@ LOCAL_CHANGES = {
         LAYER_FILES + "admn_adx_py_all_location.lyrx",    # Bird / Navassa Island labels hidden
     },
     "2026-moz-001": set(),
-    "2026-npl-001": set(),
+    "2026-npl-001": {
+        "GIS/2_Active_Data/211_elev/npl_elev_dem_ras_s0_srtm_pp_elevation90m.tif",  # masked to admin 0
+        "GIS/2_Active_Data/211_elev/npl_elev_hsh_ras_s0_srtm_pp_hillshade90m.tif",  # masked to admin 0
+    },
 }
 
 

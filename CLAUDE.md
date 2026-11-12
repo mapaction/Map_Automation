@@ -109,7 +109,7 @@ the folder is unzipped there and the symlinks are made by hand.
   only**, like Venezuela's), made the same way: data from live via the
   tool; `.pagx`, base project, `Default.tbx` and `MapActionDefault.gdb`
   from the standard CMF; base project tidied with `clean_template.py`;
-  `TEST_ENVIRONMENT.txt`; symlinks. No local edits yet; what they lack
+  `TEST_ENVIRONMENT.txt`; symlinks. Local edits, Nepal only (Nov 2026, user's request: what the data scramble should have done): DEM and hillshade masked to the country; boundary lines split into one file per admin level; what they lack
   (Mozambique's layer file names, large files left out) is in
   README.md. All layer files come from the standard CMF, not live. Steps in
   `cmf_examples/README.txt`.

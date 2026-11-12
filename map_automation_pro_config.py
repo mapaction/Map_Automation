@@ -265,6 +265,7 @@ SOURCE_NAMES = {
     # Not in 06_source.csv
     "ine": {"EN": "INE", "ES": "INE"},
     "naturalearth": {"EN": "Natural Earth", "ES": "Natural Earth"},
+    "ocha": {"EN": "OCHA", "ES": "OCHA"},  # 06_source.csv only has "unocha"
     "worldportindex": {"EN": "World Port Index", "ES": "World Port Index"},
 }
 
@@ -453,6 +454,11 @@ ADMIN_LEVEL_NAMES = {
         "1": {"EN": "State", "ES": "Estado"},
         "2": {"EN": "Municipality", "ES": "Municipio"},
         "3": {"EN": "Parish", "ES": "Parroquia"},
+    },
+    "npl": {  # country language English, so English maps show the English name only
+        "1": {"EN": "Province"},
+        "2": {"EN": "District"},
+        "3": {"EN": "Palika"},
     },
 }
 

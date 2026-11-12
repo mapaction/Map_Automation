@@ -136,7 +136,7 @@ Then zip and re-upload the example (see above), so others get the change.
 `cmf_examples/2026-moz-001` and `cmf_examples/2026-npl-001` are made the same
 way, from the live Mozambique and Nepal projects, to test how well the
 script copes with other countries and with CMFs that were filled in
-differently. They are copied as they are in live, with no local edits yet,
+differently. They are copied as they are in live (except Nepal's masked DEM and hillshade and split boundary lines: see "Files deliberately different"),
 so the script may not run on them without changes. Their lists of files hold
 the datasets the script's layers could match (any source, so several
 candidates for most layers), the layer files, symbol sets, `06_source.csv`
@@ -216,6 +216,13 @@ and are never overwritten by the copy tool (`LOCAL_CHANGES` in it):
 | `event_description.json` | `language_iso2` is `es` (the country language; the live file says `en`); disclaimer and donor credit translated to English; Spanish versions added (`default_disclaimer_text_ES`, `default_donor_credits_ES`, `donors_ES`); `donors` set to `["the United States"]` (the live file's list is empty, but its maps show the US flag). |
 | `312_Layer_files/3121_arcpro/admn_adx_py_all_reference.lyrx`, `admn_adx_py_all_location.lyrx` | The standard CMF's files, with Bird Island and Navassa Island not labelled. |
 | `32_Map_Templates/321_arcpro/*.pagx`, `arcpro_templates_automation.aprx` | From the standard CMF (not live): its 2025 layouts, with room made for the disclaimer and QR caption, and an empty base project. The base project is also tidied with `tools/clean_template.py`: old tool and notebook history and broken connections (to the project the template was made in) removed; default geodatabase and toolbox set to `GIS/6_Pro_Default_Files`. The script also tidies every project it makes, whatever the template. |
+
+In the Nepal test copy (Nov 2026), to simulate a better data scramble:
+
+| File | Change |
+|---|---|
+| `211_elev/npl_elev_dem_ras_s0_srtm_pp_elevation90m.tif`, `npl_elev_hsh_ras_s0_srtm_pp_hillshade90m.tif` | Masked to Nepal's admin 0 polygon (`npl_admn_ad0_py_s1_ocha_pp.shp`) with GDAL, same grid, no resampling. The live files are already cut to Nepal but fill the rest of their rectangle with 0 and set no nodata, so the map drew a green 0 m rectangle around the country. Now 0 and everything outside the polygon is nodata (DEM -32768, 57 to 8,557 m: Everest's top cells fall just outside OCHA's polygon; hillshade 0), LZW. The DEM's `.aux.xml` (statistics of the old file) is removed from the test copy and its file list. |
+| `202_admn/npl_admn_ad0_ln_s1_ocha_pp.shp` to `npl_admn_ad3_ln_s1_ocha_pp.shp` (new) | Live has all boundary lines in one file, `npl_admn_ad_ln_s1_ocha_pp.shp` (2,315 lines, field `adm_level` 0 to 3), which no layer pattern matches. Split by `adm_level` with GDAL into one file per level (151, 183, 603 and 1,378 lines), all fields kept. Each level holds only its own lines (admin 1 doesn't repeat the country border), as in Venezuela's files. The combined file stays, as in live. Not in the copy tool's file list, so never overwritten or removed. |
 
 **Bird and Navassa Island labels.** The labels are hidden with
 `ROMNAM NOT IN ('Bird Island', 'Navassa Island')`. The ISO code alone can't
