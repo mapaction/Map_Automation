@@ -327,8 +327,14 @@ For testing, pipe in the answers to its questions (PowerShell):
 
 ```
 Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
-"2", "19N", "0", "2" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py
+"2", "19N", "0", "2" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py --test-datasets
 ```
+
+`--test-datasets` (testing only) answers the "which dataset?" questions
+from `tools/test_data/preferred_datasets.json` in this repository, which
+holds a choice for each example project. Leave it out to be asked, as in a
+real response (`PREFERRED_DATASETS` in the config is empty). It only works
+in a project with a `TEST_ENVIRONMENT.txt` file.
 
 It asks three questions:
 

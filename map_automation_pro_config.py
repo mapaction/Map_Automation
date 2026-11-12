@@ -18,7 +18,7 @@ from typing import NamedTuple
 TEST_MODE = True
 
 # Map codes to build on this run. None builds every map in MAPS below.
-MAPS_TO_RUN = ["MA801", "MA901"]
+MAPS_TO_RUN = ["MA801"]
 
 
 # --- Questions asked at the start of a run ------------------------------------
@@ -128,13 +128,9 @@ PREFERRED_SUPPLIER = "ine"
 
 # Fixed dataset choices for layers whose pattern matches several files.
 # Checked before PREFERRED_SUPPLIER. Anything still ambiguous is asked for
-# at the start of the run.
+# at the start of the run. Layer name: file name, e.g.
+#   "admn_ad1_py_all_reference": "ven_admn_ad1_py_s1_ine_pp_state_fixGeom.shp",
 PREFERRED_DATASETS = {
-    "stle_stl_pt_natearth_cap-city": "ven_stle_stl_pt_s0_naturalearth_pp_maincities.shp",
-    "tran_air_pt_ourairports_lrg-med": "ven_tran_air_pt_s1_ourairports_pp.shp",
-    "admn_ad1_py_all_reference": "ven_admn_ad1_py_s1_ine_pp_state_fixGeom.shp",
-    "admn_ad2_py_all_reference": "ven_admn_ad2_py_s1_ine_pp_municipality.shp",
-    "tran_rrd_ln_all": "ven_tran_rrd_ln_s0_naturalearth_pp.shp",
 }
 
 # Country name shown on every map, whatever its language. None reads it from
@@ -275,7 +271,7 @@ class LayerSpec(NamedTuple):
     """One layer that can be added to a map frame.
 
     layer   -- layer file name without extension (in 312_Layer_files/3121_arcpro)
-    pattern -- dataset file pattern, after the prefix (e.g. "_admn_ad0_py_*_pp*.shp")
+    pattern -- dataset file pattern, after the prefix (e.g. "_admn_ad0_py_*.shp")
     folder  -- subfolder of 2_Active_Data holding the data
     frame   -- map in the template to add it to ("Main map" or "Location map")
     prefix  -- "country" (affected country ISO3), "world" (WORLD_PREFIX) or "region" ("reg")
@@ -298,43 +294,60 @@ class LayerSpec(NamedTuple):
 MAIN = "Main map"
 LOCATION = "Location map"
 
+# LAYERS is the catalogue of every layer the script knows how to add: a plain
+# list in which each line is one LayerSpec (the fields described above,
+# filled in by position, then any optional ones by name). A map doesn't use
+# all of them: each map in MAPS below lists the layer names it wants, and
+# each name is looked up here. A name can appear twice, once for the Main map
+# and once for the Location map, to go in both.
+#
+# For example:
+#   LayerSpec("admn_ad0_py_all_thematic", "_admn_ad0_py_*.shp", "202_admn", MAIN)
+# means: style the layer with admn_ad0_py_all_thematic.lyrx; its data is the
+# shapefile in 2_Active_Data/202_admn whose name matches
+# <iso3>_admn_ad0_py_*.shp (e.g. npl_admn_ad0_py_s1_ocha_pp.shp); and it
+# goes in the Main map.
+#
+# Keep the patterns general (no supplier or country in them), so they work in
+# any response. If several files match, PREFERRED_DATASETS and
+# PREFERRED_SUPPLIER above choose, or the user is asked at the start of the run.
 LAYERS = [
     # Main map
-    LayerSpec("admn_ad0_py_all_thematic", "_admn_ad0_py_*_ine_pp*.shp", "202_admn", MAIN),
-    LayerSpec("stle_stl_pt_natearth_cap-city", "_stle_stl_pt_*_nat*earth_pp*.shp", "229_stle", MAIN),
-    LayerSpec("tran_air_pt_ourairports_lrg-med", "_tran_air_pt_*_pp*.shp", "232_tran", MAIN),
-    LayerSpec("tran_por_pt_worldports", "_tran_por_pt_*_pp*.shp", "232_tran", MAIN,
+    LayerSpec("admn_ad0_py_all_thematic", "_admn_ad0_py_*.shp", "202_admn", MAIN),
+    LayerSpec("stle_stl_pt_natearth_cap-city", "_stle_stl_pt_*_nat*earth*.shp", "229_stle", MAIN),
+    LayerSpec("tran_air_pt_ourairports_lrg-med", "_tran_air_pt_*.shp", "232_tran", MAIN),
+    LayerSpec("tran_por_pt_worldports", "_tran_por_pt_*.shp", "232_tran", MAIN,
               only_affected_country="iso3_lower", labels=False),
-    LayerSpec("elev_cst_ln_all", "_elev_cst_ln_*_pp*.shp", "211_elev", MAIN),
-    LayerSpec("admn_ad0_ln_all_reference", "_admn_ad0_ln_*_ine_pp*.shp", "202_admn", MAIN),
-    LayerSpec("tran_rds_ln_natearth", "_tran_rds_ln_*_nat*earth_pp*.shp", "232_tran", MAIN),
-    LayerSpec("tran_rds_ln_natearth_prim-sec", "_tran_rds_ln_*_nat*earth_pp*.shp", "232_tran", MAIN),
-    LayerSpec("tran_rrd_ln_all", "_tran_rrd_ln_*_pp*.shp", "232_tran", MAIN),
-    LayerSpec("phys_riv_ln_natearth", "_phys_riv_ln_*_nat*earth_pp*.shp", "221_phys", MAIN),
-    LayerSpec("phys_lak_py_natearth", "_phys_lak_py_*_nat*earth_pp*.shp", "221_phys", MAIN),
-    LayerSpec("admn_ad1_ln_all_reference", "_admn_ad1_ln_*_ine_pp*.shp", "202_admn", MAIN),
-    LayerSpec("admn_ad2_ln_all_reference", "_admn_ad2_ln_*_ine_pp*.shp", "202_admn", MAIN),
-    LayerSpec("elev_dem_ras_all", "_elev_dem_ras_*_pp*.tif", "211_elev", MAIN),
-    LayerSpec("elev_hsh_ras_all", "_elev_hsh_ras_*_pp*.tif", "211_elev", MAIN),
-    LayerSpec("admn_ad1_py_all_reference", "_admn_ad1_py_*_ine_pp*.shp", "202_admn", MAIN),
-    LayerSpec("admn_ad2_py_all_reference", "_admn_ad2_py_*_ine_pp*.shp", "202_admn", MAIN),
-    LayerSpec("admn_adx_ln_all_reference", "_admn_adx_ln_*_pp*.shp", "202_admn", MAIN,
+    LayerSpec("elev_cst_ln_all", "_elev_cst_ln_*.shp", "211_elev", MAIN),
+    LayerSpec("admn_ad0_ln_all_reference", "_admn_ad0_ln_*.shp", "202_admn", MAIN),
+    LayerSpec("tran_rds_ln_natearth", "_tran_rds_ln_*_nat*earth*.shp", "232_tran", MAIN),
+    LayerSpec("tran_rds_ln_natearth_prim-sec", "_tran_rds_ln_*_nat*earth*.shp", "232_tran", MAIN),
+    LayerSpec("tran_rrd_ln_all", "_tran_rrd_ln_*.shp", "232_tran", MAIN),
+    LayerSpec("phys_riv_ln_natearth", "_phys_riv_ln_*_nat*earth*.shp", "221_phys", MAIN),
+    LayerSpec("phys_lak_py_natearth", "_phys_lak_py_*_nat*earth*.shp", "221_phys", MAIN),
+    LayerSpec("admn_ad1_ln_all_reference", "_admn_ad1_ln_*.shp", "202_admn", MAIN),
+    LayerSpec("admn_ad2_ln_all_reference", "_admn_ad2_ln_*.shp", "202_admn", MAIN),
+    LayerSpec("elev_dem_ras_all", "_elev_dem_ras_*.tif", "211_elev", MAIN),
+    LayerSpec("elev_hsh_ras_all", "_elev_hsh_ras_*.tif", "211_elev", MAIN),
+    LayerSpec("admn_ad1_py_all_reference", "_admn_ad1_py_*.shp", "202_admn", MAIN),
+    LayerSpec("admn_ad2_py_all_reference", "_admn_ad2_py_*.shp", "202_admn", MAIN),
+    LayerSpec("admn_adx_ln_all_reference", "_admn_adx_ln_*.shp", "202_admn", MAIN,
               prefix="world", exclude_affected_country=True),
     # The feather's data is made by the script (see FEATHER_LAYER below), so
     # its pattern and folder are not used to find data.
-    LayerSpec("carto_fea_py_all", "_carto_fea_py_*_pp*.shp", "207_carto", MAIN),
+    LayerSpec("carto_fea_py_all", "_carto_fea_py_*.shp", "207_carto", MAIN),
     # Without the affected country: the layers above style it, and its name
     # is in the map title.
-    LayerSpec("admn_adx_py_all_reference", "_admn_adx_py_*_pp*.shp", "202_admn", MAIN,
+    LayerSpec("admn_adx_py_all_reference", "_admn_adx_py_*.shp", "202_admn", MAIN,
               prefix="world", exclude_affected_country=True),
 
     # Location map
-    # LayerSpec("carto_fea_py_all", "_carto_fea_py_*_pp*.shp", "207_carto", LOCATION),  # disabled for now
-    LayerSpec("elev_cst_ln_all", "_elev_cst_ln_*_pp*.shp", "211_elev", LOCATION),
-    LayerSpec("admn_ad1_ln_all_location", "_admn_ad1_ln_*_ine_pp*.shp", "202_admn", LOCATION),
-    LayerSpec("admn_adx_ln_all_location", "_admn_adx_ln_*_pp*.shp", "202_admn", LOCATION, prefix="world"),
-    LayerSpec("admn_ad0_py_all_location", "_admn_ad0_py_*_ine_pp*.shp", "202_admn", LOCATION),
-    LayerSpec("admn_adx_py_all_location", "_admn_adx_py_*_pp*.shp", "202_admn", LOCATION,
+    # LayerSpec("carto_fea_py_all", "_carto_fea_py_*.shp", "207_carto", LOCATION),  # disabled for now
+    LayerSpec("elev_cst_ln_all", "_elev_cst_ln_*.shp", "211_elev", LOCATION),
+    LayerSpec("admn_ad1_ln_all_location", "_admn_ad1_ln_*.shp", "202_admn", LOCATION),
+    LayerSpec("admn_adx_ln_all_location", "_admn_adx_ln_*.shp", "202_admn", LOCATION, prefix="world"),
+    LayerSpec("admn_ad0_py_all_location", "_admn_ad0_py_*.shp", "202_admn", LOCATION),
+    LayerSpec("admn_adx_py_all_location", "_admn_adx_py_*.shp", "202_admn", LOCATION,
               prefix="world", exclude_affected_country=True),
 ]
 
@@ -489,29 +502,34 @@ _LOCATION_LAYERS = [
     "admn_adx_py_all_location",
 ]
 
+# Layers of the country overview with admin 1 boundaries and topography,
+# shared by its language versions (MA801 English, MA901 Spanish) so they
+# stay the same.
+_COUNTRY_OVERVIEW_TOPO_LAYERS = [
+    "carto_fea_py_all",  # on top, so it fades everything outside the country
+    "stle_stl_pt_natearth_cap-city",
+    "tran_air_pt_ourairports_lrg-med",
+    "tran_por_pt_worldports",
+    "elev_cst_ln_all",
+    "admn_ad0_ln_all_reference",
+    "admn_ad1_ln_all_reference",
+    "phys_riv_ln_natearth",
+    "phys_lak_py_natearth",
+    "admn_adx_ln_all_reference",
+    "elev_dem_ras_all",
+    "elev_hsh_ras_all",
+    "admn_ad1_py_all_reference",
+    "admn_ad0_py_all_thematic",
+    "admn_adx_py_all_reference",
+] + _LOCATION_LAYERS
+
 MAPS = [
     MapSpec(
         code="MA801",
         output_name="country-overview-with-admin1-and-boundaries",
         title="Country overview with state boundaries and topography",
         summary="Country overview with topography displayed",
-        layers=[
-            "carto_fea_py_all",  # on top, so it fades everything outside the country
-            "stle_stl_pt_natearth_cap-city",
-            "tran_air_pt_ourairports_lrg-med",
-            "tran_por_pt_worldports",
-            "elev_cst_ln_all",
-            "admn_ad0_ln_all_reference",
-            "admn_ad1_ln_all_reference",
-            "phys_riv_ln_natearth",
-            "phys_lak_py_natearth",
-            "admn_adx_ln_all_reference",
-            "elev_dem_ras_all",
-            "elev_hsh_ras_all",
-            "admn_ad1_py_all_reference",
-            "admn_ad0_py_all_thematic",
-            "admn_adx_py_all_reference",
-        ] + _LOCATION_LAYERS,
+        layers=_COUNTRY_OVERVIEW_TOPO_LAYERS,
         language="EN",
     ),
     MapSpec(
@@ -519,23 +537,7 @@ MAPS = [
         output_name="country-overview-with-admin1-and-boundaries-ES",
         title="Panorama del país con límites de estados y topografía",
         summary="Panorama del país con la topografía",
-        layers=[
-            "carto_fea_py_all",  # on top, so it fades everything outside the country
-            "stle_stl_pt_natearth_cap-city",
-            "tran_air_pt_ourairports_lrg-med",
-            "tran_por_pt_worldports",
-            "elev_cst_ln_all",
-            "admn_ad0_ln_all_reference",
-            "admn_ad1_ln_all_reference",
-            "phys_riv_ln_natearth",
-            "phys_lak_py_natearth",
-            "admn_adx_ln_all_reference",
-            "elev_dem_ras_all",
-            "elev_hsh_ras_all",
-            "admn_ad1_py_all_reference",
-            "admn_ad0_py_all_thematic",
-            "admn_adx_py_all_reference",
-        ] + _LOCATION_LAYERS,
+        layers=_COUNTRY_OVERVIEW_TOPO_LAYERS,
         language="ES",
     ),
     MapSpec(

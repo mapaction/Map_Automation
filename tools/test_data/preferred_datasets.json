@@ -1,0 +1,21 @@
+{
+  "_about": "Testing only. Dataset choices for each example project, used instead of asking when the script runs with --test-datasets (layer name: file name). Added to the config's PREFERRED_DATASETS, overriding it. Picked by Claude for testing.",
+  "2026-ven-001": {
+    "stle_stl_pt_natearth_cap-city": "ven_stle_stl_pt_s0_naturalearth_pp_maincities.shp",
+    "tran_air_pt_ourairports_lrg-med": "ven_tran_air_pt_s1_ourairports_pp.shp",
+    "admn_ad1_py_all_reference": "ven_admn_ad1_py_s1_ine_pp_state_fixGeom.shp",
+    "admn_ad2_py_all_reference": "ven_admn_ad2_py_s1_ine_pp_municipality.shp",
+    "tran_rrd_ln_all": "ven_tran_rrd_ln_s0_naturalearth_pp.shp"
+  },
+  "2026-npl-001": {
+    "tran_air_pt_ourairports_lrg-med": "npl_tran_air_pt_s0_ourairports_pp.shp"
+  },
+  "2026-moz-001": {
+    "tran_air_pt_ourairports_lrg-med": "moz_tran_air_pt_s0_ourairports_pp.shp",
+    "tran_por_pt_worldports": "moz_tran_por_pt_s0_worldports_pp.shp",
+    "admn_ad0_ln_all_reference": "moz_admn_ad0_ln_s1_INE_pp.shp",
+    "admn_ad2_py_all_reference": "moz_admn_ad2_py_s1_INE_pp.shp",
+    "elev_hsh_ras_all": "moz_elev_hsh_ras_s0_gmted_pp_250m.tif",
+    "tran_rrd_ln_all": "moz_tran_rrd_ln_s0_osm_pp_railways.shp"
+  }
+}

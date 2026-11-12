@@ -137,12 +137,13 @@ the folder is unzipped there and the symlinks are made by hand.
 
 The questions (projections, layout) are answered on stdin. For the
 standard test, pipe in the answers (UTM 19N, location map = same, layout 2 =
-`landscape_a3`); it builds MA801 (English) and MA901
-(Spanish):
+`landscape_a3`); it builds the maps in `MAPS_TO_RUN` (MA801 English, MA901
+Spanish). `--test-datasets` answers the dataset questions from
+`tools/test_data/preferred_datasets.json` (see "Data matching"):
 
 ```
 Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
-"2", "19N", "0", "2" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py
+"2", "19N", "0", "2" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py --test-datasets
 ```
 
 - PowerShell piping adds a BOM; `ask()` strips it. Piping from Git Bash into
@@ -253,7 +254,13 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   everything outside the country; labels always draw above it.
 - **Data matching:** `<prefix><pattern>` is globbed in `2_Active_Data/<folder>`.
   If several files match, `PREFERRED_DATASETS` is checked first, then
-  `PREFERRED_SUPPLIER`, then the user is asked.
+  `PREFERRED_SUPPLIER`, then the user is asked. `PREFERRED_DATASETS` is
+  empty in the config (Nov 2026, user's choice), so a plain run asks, as
+  in a real response. Claude's own choices for each example are in
+  `tools/test_data/preferred_datasets.json` (keyed by project folder name),
+  added by `--test-datasets` (refused without `TEST_ENVIRONMENT.txt`; found
+  via the script's **resolved** path, so only from the repo). Add an entry
+  there when a new example or layer brings a new question.
 - **Feather (`carto_fea_py_all`):** not globbed. `make_feather` erases the
   chosen admin 0 polygon from `FEATHER_BACKGROUND` (the Data Scramble
   toolbox's "2.1 Create Feather" logic) into `207_carto`, and `style_feather`
@@ -304,8 +311,9 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   space) → `stle_stl_pt_osm_cap.lyrx`. The live Venezuela copy (still
   `lge-med`) breaks; the user accepted this.
 - MA002 to MA004 are configured but untested by request.
-- The `PREFERRED_DATASETS` choices were picked by Claude for testing; confirm
-  them with the user.
+- The choices in `tools/test_data/preferred_datasets.json` were picked by
+  Claude for testing (Mozambique's airports: undated `ourairports` file over
+  the `_20260131` one; confirm with the user).
 - The feather is not yet on the Location map (its `LayerSpec` is commented
   out). Its width was doubled in Nov 2026 (`FEATHER_STEP_PT` 5 to 10) at the
   user's request.

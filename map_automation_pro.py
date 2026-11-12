@@ -440,13 +440,14 @@ def ask_user_to_choose(spec, candidates):
     return candidates[number - 1]
 
 
-def choose_dataset(spec, candidates):
-    """Pick one dataset: the only match, else the configured choice, else the
-    preferred supplier, else ask."""
+def choose_dataset(spec, candidates, preferred_datasets):
+    """Pick one dataset: the only match, else the configured choice
+    (preferred_datasets: layer name -> file name), else the preferred
+    supplier, else ask."""
     if len(candidates) <= 1:
         return candidates[0] if candidates else None
 
-    preferred = cfg.PREFERRED_DATASETS.get(spec.layer, "").lower()
+    preferred = preferred_datasets.get(spec.layer, "").lower()
     if preferred:
         for candidate in candidates:
             if candidate.name.lower() == preferred:
@@ -460,7 +461,7 @@ def choose_dataset(spec, candidates):
     return ask_user_to_choose(spec, candidates)
 
 
-def resolve_datasets(specs, event, paths):
+def resolve_datasets(specs, event, paths, preferred_datasets):
     """Return {LayerSpec: dataset Path} for every spec that has data. Layers
     using the same files share one choice, so nobody is asked twice."""
     choices = {}
@@ -468,7 +469,7 @@ def resolve_datasets(specs, event, paths):
     for spec in specs:
         key = (spec.layer, spec.prefix, spec.pattern, spec.folder)
         if key not in choices:
-            choices[key] = choose_dataset(spec, find_candidates(spec, event, paths))
+            choices[key] = choose_dataset(spec, find_candidates(spec, event, paths), preferred_datasets)
         if choices[key] is not None:
             resolved[spec] = choices[key]
     return resolved
@@ -1651,12 +1652,34 @@ class Run:
     maps: list        # MapSpecs to build
     specs: list       # LayerSpecs those maps use
     started: float    # time.time() at the start
+    preferred_datasets: dict  # layer name -> file name (PREFERRED_DATASETS)
 
 
-def start_run(project_folder=None):
+# Testing only: dataset choices for the example projects, kept in the
+# development repository next to the real file this script links to.
+TEST_DATASETS_FILE = Path(__file__).resolve().parent / "tools" / "test_data" / "preferred_datasets.json"
+
+
+def test_dataset_choices(root):
+    """The example project's dataset choices from TEST_DATASETS_FILE (for
+    --test-datasets). Only in a test copy of a project."""
+    if not (root / TEST_MARKER).is_file():
+        raise SystemExit(f"--test-datasets is for testing only, and {root} has no {TEST_MARKER} file.")
+    if not TEST_DATASETS_FILE.is_file():
+        raise SystemExit(f"--test-datasets: {TEST_DATASETS_FILE} not found. It is only in the "
+                         "development repository.")
+    choices = json.loads(TEST_DATASETS_FILE.read_text(encoding="utf-8")).get(root.name)
+    if choices is None:
+        raise SystemExit(f"--test-datasets: no entry for {root.name} in {TEST_DATASETS_FILE}.")
+    print(f"Testing: dataset choices from {TEST_DATASETS_FILE}")
+    return choices
+
+
+def start_run(project_folder=None, test_datasets=False):
     """Find the project, read its event details and check the config.
     project_folder: any folder inside the project; by default this file's
-    folder or, failing that, the working directory."""
+    folder or, failing that, the working directory. test_datasets: add the
+    example project's choices from TEST_DATASETS_FILE to PREFERRED_DATASETS."""
     starts = [Path(project_folder)] if project_folder else [SCRIPT_DIR, Path.cwd()]
     root = next((r for r in (find_project_root(s.absolute()) for s in starts) if r), None)
     if root is None:
@@ -1685,7 +1708,10 @@ def start_run(project_folder=None):
     used_names = {name for m in maps for name in m.layers}
     specs = [s for s in cfg.LAYERS if s.layer in used_names]
     print("Maps to build: " + ", ".join(f"{m.code} ({map_language(m)})" for m in maps))
-    return Run(paths, event, template, maps, specs, time.time())
+    preferred = dict(cfg.PREFERRED_DATASETS)
+    if test_datasets:
+        preferred.update(test_dataset_choices(root))
+    return Run(paths, event, template, maps, specs, time.time(), preferred)
 
 
 def check_languages(maps, event):
@@ -1741,7 +1767,8 @@ def find_data(run):
     feather. Returns {LayerSpec: dataset Path}."""
     print("Finding data")
     feather_specs = [s for s in run.specs if s.layer == cfg.FEATHER_LAYER]
-    resolved = resolve_datasets([s for s in run.specs if s not in feather_specs], run.event, run.paths)
+    resolved = resolve_datasets([s for s in run.specs if s not in feather_specs], run.event, run.paths,
+                                run.preferred_datasets)
     if feather_specs:
         feather = make_feather(admin0_dataset(resolved), run.event, run.paths)
         if feather:
@@ -1828,9 +1855,12 @@ def main():
     parser = argparse.ArgumentParser(description="MapAction map automation for ArcGIS Pro.")
     parser.add_argument("--project", type=Path,
                         help="any folder inside the project (default: the folder this script is in)")
+    parser.add_argument("--test-datasets", action="store_true",
+                        help="testing only: use the example project's dataset choices from "
+                             "tools/test_data/preferred_datasets.json instead of asking")
     args = parser.parse_args()
 
-    run = start_run(args.project)
+    run = start_run(args.project, args.test_datasets)
     print()
     resolved = find_data(run)
     print("\nMap languages")
