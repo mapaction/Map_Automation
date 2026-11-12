@@ -11,6 +11,12 @@ Downloads
 2026-ven-001 (Venezuela, about 165 MB zipped, 410 MB unzipped)
     https://drive.google.com/file/d/1OmVZ-td0C2ExQI3LGc3eXzxozhueKe8u/view?usp=sharing
 
+2026-moz-001 (Mozambique)
+    (link to be added once uploaded)
+
+2026-npl-001 (Nepal)
+    (link to be added once uploaded)
+
 
 1) Download
 -----------
@@ -86,3 +92,32 @@ Then run the test from that folder, as described in the repository's
 README.md ("Running the script"):
 
     "2", "19N", "0", "2", "ES" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py
+
+
+Making a new example project
+----------------------------
+
+Only for someone with the live project in Nextcloud. The live project is
+only read, never changed. Here for e.g. 2026-npl-001, with Git Bash from
+the repository folder (STD is the standard CMF's template project):
+
+1. List the files to copy from live in tools/test_data/2026-npl-001.txt
+   (paths from the project folder; each shapefile with all its side files).
+   Add the project to LOCAL_CHANGES in tools/copy_test_data.py.
+2. Copy them:
+       python tools/copy_test_data.py 2026-npl-001
+3. Copy the layouts, base project, default toolbox and geodatabase from
+   the standard CMF, add the output folders and the test marker:
+       P=cmf_examples/2026-npl-001
+       STD=../default-crash-move-folder/20YYiso3nn/GIS
+       mkdir -p $P/GIS/3_Mapping/32_Map_Templates/321_arcpro $P/GIS/6_Pro_Default_Files/MapActionDefault.gdb
+       cp $STD/3_Mapping/32_Map_Templates/321_arcpro/*.pagx $STD/3_Mapping/32_Map_Templates/321_arcpro/arcpro_templates_automation.aprx $P/GIS/3_Mapping/32_Map_Templates/321_arcpro/
+       cp $STD/6_Pro_Default_Files/Default.tbx $P/GIS/6_Pro_Default_Files/
+       find $STD/6_Pro_Default_Files/MapActionDefault.gdb -maxdepth 1 -type f ! -name "*.lock" -exec cp {} $P/GIS/6_Pro_Default_Files/MapActionDefault.gdb/ \;
+       mkdir -p $P/GIS/3_Mapping/33_Map_Projects $P/GIS/3_Mapping/34_Map_Products_MapAction
+       touch $P/GIS/3_Mapping/33_Map_Projects/.gitkeep $P/GIS/3_Mapping/34_Map_Products_MapAction/.gitkeep
+       sed "s/2026-ven-001/2026-npl-001/g" cmf_examples/2026-ven-001/TEST_ENVIRONMENT.txt > $P/TEST_ENVIRONMENT.txt
+4. Tidy the base project (PowerShell):
+       & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" tools\clean_template.py cmf_examples\2026-npl-001
+5. Make the symlinks (step 3 above), then zip it for Google Drive:
+       python tools/zip_example.py 2026-npl-001

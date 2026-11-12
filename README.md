@@ -123,30 +123,89 @@ in Nextcloud, you can also bring its data files up to date (or add a file
 the script has started using) with:
 
 ```
-python tools/copy_test_data.py            # copy missing files only
-python tools/copy_test_data.py --refresh  # also update files changed in the live project
+python tools/copy_test_data.py 2026-ven-001            # copy missing files only
+python tools/copy_test_data.py 2026-ven-001 --refresh  # also update files changed in the live project
 ```
 
-This only reads from the live project. The list of files is in
-`tools/test_data_manifest.txt`; add any new file the script uses. Then zip
-and re-upload the example (see above), so others get the change.
+This only reads from the live project. The list of files for each example
+is in `tools/test_data/<project>.txt`; add any new file the script uses.
+Then zip and re-upload the example (see above), so others get the change.
+
+### More example projects: Mozambique and Nepal
+
+`cmf_examples/2026-moz-001` and `cmf_examples/2026-npl-001` are made the same
+way, from the live Mozambique and Nepal projects, to test how well the
+script copes with other countries and with CMFs that were filled in
+differently. They are copied as they are in live, with no local edits yet,
+so the script may not run on them without changes. Their lists of files hold
+the datasets the script's layers could match (any source, so several
+candidates for most layers), the layer files, symbol sets, `06_source.csv`
+and the donor logo, as for Venezuela (layer files aside: see below). Things to know:
+
+- Left out for size: Mozambique's SRTM DEM (2.2 GB) and SRTM hillshade
+  (1.1 GB) and OSM roads (190 MB); Nepal's 30 m DEM (155 MB), OSM roads
+  (280 MB), government rivers (270 MB) and lakes (95 MB), and the
+  `..._govt_pp_affected` settlements (a copy of the settlements with extra
+  columns). So Mozambique has no DEM, and Nepal no roads.
+- Layer files come from the standard CMF, not live (see below). Live
+  Mozambique's own have older descriptive names
+  (`admin-adm1-line-reference.lyrx` ...), none of which the script uses.
+- Mozambique's country language is Portuguese (`pt`), Nepal's English; both
+  have English texts only and one donor (the German Federal Foreign Office).
+- The data uses other suppliers than INE, and other naming: e.g. `INE` in
+  capitals, `moz__tran_rds_ln...` (two underscores), `wrl_admn_ad0_...` for
+  the world countries (`adx` elsewhere), Nepal's admin boundary lines all in
+  one file (`npl_admn_ad_ln_...`) and its DEM from GMTED named `dtm`.
+
+### Layer files: from the standard CMF
+
+In every example, `312_Layer_files/3121_arcpro` is a copy of the standard
+CMF's (`default-crash-move-folder/20YYiso3nn`), not of the live project's:
+future responses start with the standard CMF's layer files, and its names
+were made consistent in Nov 2026 (see "Layer file names"). The copy tool
+makes the folder the same as the standard CMF's on every run (adding,
+replacing and removing files), except Venezuela's two edited files below.
+The live projects' own layer files are no longer used: live Venezuela's
+still has e.g. `tran_air_pt_ourairports_lge-med.lyrx`, so the script no
+longer runs there as it is.
 
 ### Files deliberately different from the live project
 
-These are edited in the test copy (and so in the Google Drive zip) and are
-never overwritten by the copy tool:
+These are edited in the Venezuela test copy (and so in the Google Drive zip)
+and are never overwritten by the copy tool (`LOCAL_CHANGES` in it):
 
 | File | Change |
 |---|---|
 | `event_description.json` | `language_iso2` is `es` (the country language; the live file says `en`); disclaimer and donor credit translated to English; Spanish versions added (`default_disclaimer_text_ES`, `default_donor_credits_ES`, `donors_ES`); `donors` set to `["the United States"]` (the live file's list is empty, but its maps show the US flag). |
-| `312_Layer_files/3121_arcpro/admn_adx_py_all_reference.lyrx`, `admn_adx_py_all_location.lyrx` | Bird Island and Navassa Island are not labelled. |
-| `312_Layer_files/3121_arcpro/admn_ad1_py_all_reference.lyrx` | Label expression put back to the standard CMF's `[ADM1_EN] & vbNewLine & [ADM1_PCODE]` (the live copy labels with `[ADM1_PCODE]` only), so the script can switch it to `ADM1_ES`. |
+| `312_Layer_files/3121_arcpro/admn_adx_py_all_reference.lyrx`, `admn_adx_py_all_location.lyrx` | The standard CMF's files, with Bird Island and Navassa Island not labelled. |
 | `32_Map_Templates/321_arcpro/*.pagx`, `arcpro_templates_automation.aprx` | From the standard CMF (not live): its 2025 layouts, with room made for the disclaimer and QR caption, and an empty base project. The base project is also tidied with `tools/clean_template.py`: old tool and notebook history and broken connections (to the project the template was made in) removed; default geodatabase and toolbox set to `GIS/6_Pro_Default_Files`. The script also tidies every project it makes, whatever the template. |
 
 **Bird and Navassa Island labels.** The labels are hidden with
 `ROMNAM NOT IN ('Bird Island', 'Navassa Island')`. The ISO code alone can't
 be used: Bird Island's code is `VEN`, which would also hide the "Venezuela"
 label, and Navassa's is `UMI`, which it shares with other US islands.
+
+## Layer file names
+
+The script finds each layer's style by its name in the config (e.g.
+`tran_rrd_ln_all` → `tran_rrd_ln_all.lyrx` in
+`31_Resources/312_Layer_files/3121_arcpro`), so the standard CMF must have
+a layer file for each. Agreed in Nov 2026 (from the Venezuela response), and
+done in the standard CMF:
+
+- The theme part is the three-letter code from `03_theme.csv`: `por` (not
+  `port`), `lak` (not `lake`), `shk`, `lnd`.
+- `location`, not `inset`, for the Location map's layers.
+- Airports: `lrg-med` (not `lge-med`).
+- Separate files where sources have different attributes used in the
+  styling: roads (`tran_rds_ln_natearth_prim-sec`,
+  `tran_rds_ln_osm_prim-sec`) and lakes (`phys_lak_py_natearth`, one
+  symbol; `phys_lak_py_osm`, which only draws features whose `fclass` is
+  water, river or reservoir). The script uses the Natural Earth ones, so
+  its patterns only match Natural Earth data, as for rivers.
+- Railways have no styling attributes, so one file: `tran_rrd_ln_all` (the
+  old OSM railway symbol, now drawn for every feature, not only those with
+  `fclass` rail or narrow_gauge).
 
 ## The feather (`carto_fea_py_all`)
 

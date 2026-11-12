@@ -99,11 +99,20 @@ files with arcpy** (that can leave lock files). To read inside a live
 steps). The example projects are zipped and kept on Google Drive; locally,
 the folder is unzipped there and the symlinks are made by hand.
 
-- `python tools/copy_test_data.py` updates the test copy from live (reads the
-  files in `tools/test_data_manifest.txt`). Files deliberately edited in
-  the test copy are listed in README.md and in `LOCAL_CHANGES` in the tool,
-  and are never overwritten. If the script starts using a new file, add it
-  to the manifest.
+- `python tools/copy_test_data.py <project>` updates a test copy from its
+  live project (reads the files in `tools/test_data/<project>.txt`). Files
+  deliberately edited in a test copy are listed in README.md and in
+  `LOCAL_CHANGES` in the tool, and are never overwritten. If the script
+  starts using a new file, add it to each project's list.
+- More examples (Nov 2026): `2026-moz-001` and `2026-npl-001`, from the
+  live `Nextcloud/Projects/2026/` projects of the same names (**read
+  only**, like Venezuela's), made the same way: data from live via the
+  tool; `.pagx`, base project, `Default.tbx` and `MapActionDefault.gdb`
+  from the standard CMF; base project tidied with `clean_template.py`;
+  `TEST_ENVIRONMENT.txt`; symlinks. No local edits yet; what they lack
+  (Mozambique's layer file names, large files left out) is in
+  README.md. All layer files come from the standard CMF, not live. Steps in
+  `cmf_examples/README.txt`.
 - After changing an example, `python tools/zip_example.py 2026-ven-001`
   writes `../2026-ven-001.zip` (no symlinks, outputs or clutter) for the
   user to upload to Drive. Don't upload it yourself. If the link changes,
@@ -267,6 +276,21 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   `20YYiso3nn/GIS/7_Python/map_automation/` (a new folder; `7_Python`
   itself exists).
 
+- Layer file names changed in the standard CMF (Nov 2026, user's rules;
+  README "Layer file names"), staged on branch `add-map-automation-notebook`,
+  not committed: renames (`port`→`por`, `lake`→`lak`, `eqsi`→`shk`,
+  `lcov`→`lnd`, `inset`→`location`, `tran_rrd_ln_osm`→`_all`, with the
+  matching `3124_qgis/*.qlr`), four added from live Venezuela
+  (`admn_ad0_py_all_location`/`_thematic` with labels switched to
+  `ADM0_EN`, `admn_ad1_ln_all_location`, `tran_rds_ln_natearth_prim-sec`),
+  `complete_symbology_list.txt` and `symbology_analysis.txt` deleted.
+  `tran_rrd_ln_all` was made a single symbol renderer (JSON edit); the
+  QGIS railway style still classifies on `fclass`. Lakes stay two files
+  (`phys_lak_py_natearth`, `phys_lak_py_osm`): the user reversed an `all`
+  merge because OSM's style filters on `fclass`. Not part of this: the
+  user's earlier, unstaged rename `stle_stl_pt_osm_cap .lyrx` (stray
+  space) → `stle_stl_pt_osm_cap.lyrx`. The live Venezuela copy (still
+  `lge-med`) breaks; the user accepted this.
 - MA002 to MA004 are configured but untested by request.
 - The `PREFERRED_DATASETS` choices were picked by Claude for testing; confirm
   them with the user.

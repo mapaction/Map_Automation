@@ -131,8 +131,7 @@ PREFERRED_SUPPLIER = "ine"
 # at the start of the run.
 PREFERRED_DATASETS = {
     "stle_stl_pt_natearth_cap-city": "ven_stle_stl_pt_s0_naturalearth_pp_maincities.shp",
-    "tran_air_pt_ourairports_lge-med": "ven_tran_air_pt_s1_ourairports_pp.shp",
-    "phys_lak_py_all": "ven_phys_lak_py_s1_naturalearth_pp.shp",
+    "tran_air_pt_ourairports_lrg-med": "ven_tran_air_pt_s1_ourairports_pp.shp",
     "admn_ad1_py_all_reference": "ven_admn_ad1_py_s1_ine_pp_state_fixGeom.shp",
     "admn_ad2_py_all_reference": "ven_admn_ad2_py_s1_ine_pp_municipality.shp",
     "tran_rrd_ln_all": "ven_tran_rrd_ln_s0_naturalearth_pp.shp",
@@ -303,7 +302,7 @@ LAYERS = [
     # Main map
     LayerSpec("admn_ad0_py_all_thematic", "_admn_ad0_py_*_ine_pp*.shp", "202_admn", MAIN),
     LayerSpec("stle_stl_pt_natearth_cap-city", "_stle_stl_pt_*_nat*earth_pp*.shp", "229_stle", MAIN),
-    LayerSpec("tran_air_pt_ourairports_lge-med", "_tran_air_pt_*_pp*.shp", "232_tran", MAIN),
+    LayerSpec("tran_air_pt_ourairports_lrg-med", "_tran_air_pt_*_pp*.shp", "232_tran", MAIN),
     LayerSpec("tran_por_pt_worldports", "_tran_por_pt_*_pp*.shp", "232_tran", MAIN,
               only_affected_country="iso3_lower", labels=False),
     LayerSpec("elev_cst_ln_all", "_elev_cst_ln_*_pp*.shp", "211_elev", MAIN),
@@ -312,7 +311,7 @@ LAYERS = [
     LayerSpec("tran_rds_ln_natearth_prim-sec", "_tran_rds_ln_*_nat*earth_pp*.shp", "232_tran", MAIN),
     LayerSpec("tran_rrd_ln_all", "_tran_rrd_ln_*_pp*.shp", "232_tran", MAIN),
     LayerSpec("phys_riv_ln_natearth", "_phys_riv_ln_*_nat*earth_pp*.shp", "221_phys", MAIN),
-    LayerSpec("phys_lak_py_all", "_phys_lak_py_*_pp*.shp", "221_phys", MAIN),
+    LayerSpec("phys_lak_py_natearth", "_phys_lak_py_*_nat*earth_pp*.shp", "221_phys", MAIN),
     LayerSpec("admn_ad1_ln_all_reference", "_admn_ad1_ln_*_ine_pp*.shp", "202_admn", MAIN),
     LayerSpec("admn_ad2_ln_all_reference", "_admn_ad2_ln_*_ine_pp*.shp", "202_admn", MAIN),
     LayerSpec("elev_dem_ras_all", "_elev_dem_ras_*_pp*.tif", "211_elev", MAIN),
@@ -499,13 +498,13 @@ MAPS = [
         layers=[
             "carto_fea_py_all",  # on top, so it fades everything outside the country
             "stle_stl_pt_natearth_cap-city",
-            "tran_air_pt_ourairports_lge-med",
+            "tran_air_pt_ourairports_lrg-med",
             "tran_por_pt_worldports",
             "elev_cst_ln_all",
             "admn_ad0_ln_all_reference",
             "admn_ad1_ln_all_reference",
             "phys_riv_ln_natearth",
-            "phys_lak_py_all",
+            "phys_lak_py_natearth",
             "admn_adx_ln_all_reference",
             "elev_dem_ras_all",
             "elev_hsh_ras_all",
@@ -523,13 +522,13 @@ MAPS = [
         layers=[
             "carto_fea_py_all",  # on top, so it fades everything outside the country
             "stle_stl_pt_natearth_cap-city",
-            "tran_air_pt_ourairports_lge-med",
+            "tran_air_pt_ourairports_lrg-med",
             "tran_por_pt_worldports",
             "elev_cst_ln_all",
             "admn_ad0_ln_all_reference",
             "admn_ad1_ln_all_reference",
             "phys_riv_ln_natearth",
-            "phys_lak_py_all",
+            "phys_lak_py_natearth",
             "admn_adx_ln_all_reference",
             "elev_dem_ras_all",
             "elev_hsh_ras_all",
@@ -547,13 +546,13 @@ MAPS = [
         layers=[
             "carto_fea_py_all",  # on top, so it fades everything outside the country
             "stle_stl_pt_natearth_cap-city",
-            "tran_air_pt_ourairports_lge-med",
+            "tran_air_pt_ourairports_lrg-med",
             "tran_por_pt_worldports",
             "elev_cst_ln_all",
             "admn_ad0_ln_all_reference",
             "admn_ad1_ln_all_reference",
             "phys_riv_ln_natearth",
-            "phys_lak_py_all",
+            "phys_lak_py_natearth",
             "admn_adx_ln_all_reference",
             "admn_ad1_py_all_reference",
             "admn_ad0_py_all_thematic",
@@ -568,14 +567,14 @@ MAPS = [
         layers=[
             "carto_fea_py_all",  # on top, so it fades everything outside the country
             "stle_stl_pt_natearth_cap-city",
-            "tran_air_pt_ourairports_lge-med",
+            "tran_air_pt_ourairports_lrg-med",
             "tran_por_pt_worldports",
             "elev_cst_ln_all",
             "admn_ad0_ln_all_reference",
             "admn_ad1_ln_all_reference",
             "admn_ad2_ln_all_reference",
             "phys_riv_ln_natearth",
-            "phys_lak_py_all",
+            "phys_lak_py_natearth",
             "admn_adx_ln_all_reference",
             "admn_ad2_py_all_reference",
             "admn_ad1_py_all_reference",
@@ -591,7 +590,7 @@ MAPS = [
         layers=[
             "carto_fea_py_all",  # on top, so it fades everything outside the country
             "stle_stl_pt_natearth_cap-city",
-            "tran_air_pt_ourairports_lge-med",
+            "tran_air_pt_ourairports_lrg-med",
             "tran_por_pt_worldports",
             "elev_cst_ln_all",
             "tran_rds_ln_natearth",
@@ -599,7 +598,7 @@ MAPS = [
             "admn_ad1_ln_all_reference",
             "admn_ad2_ln_all_reference",
             "phys_riv_ln_natearth",
-            "phys_lak_py_all",
+            "phys_lak_py_natearth",
             "admn_adx_ln_all_reference",
             "admn_ad2_py_all_reference",
             "admn_ad1_py_all_reference",
