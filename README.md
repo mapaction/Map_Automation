@@ -144,9 +144,10 @@ and the donor logo, as for Venezuela (layer files aside: see below). Things to k
 
 - Left out for size: Mozambique's SRTM DEM (2.2 GB) and SRTM hillshade
   (1.1 GB) and OSM roads (190 MB); Nepal's 30 m DEM (155 MB), OSM roads
-  (280 MB), government rivers (270 MB) and lakes (95 MB), and the
+  (395 MB; a 25 MB main-roads version is included), government rivers (270 MB) and lakes (95 MB), and the
   `..._govt_pp_affected` settlements (a copy of the settlements with extra
-  columns). So Mozambique has no DEM, and Nepal no roads.
+  columns). In their place, the test copies have a GMTED DEM for
+  Mozambique and Natural Earth roads for Nepal, made for them (see below).
 - Layer files come from the standard CMF, not live (see below). Live
   Mozambique's own have older descriptive names
   (`admin-adm1-line-reference.lyrx` ...), none of which the script uses.
@@ -156,6 +157,42 @@ and the donor logo, as for Venezuela (layer files aside: see below). Things to k
   capitals, `moz__tran_rds_ln...` (two underscores), `wrl_admn_ad0_...` for
   the world countries (`adx` elsewhere), Nepal's admin boundary lines all in
   one file (`npl_admn_ad_ln_...`) and its DEM from GMTED named `dtm`.
+
+### Mozambique's DEM: made for the test copy
+
+`2026-moz-001/GIS/2_Active_Data/211_elev/moz_elev_dem_ras_s0_gmted_pp_250m.tif`
+is not in the live project, which only has a 2.2 GB SRTM 90 m DEM. It is
+made like Venezuela's GMTED 250 m DEM: GMTED2010 mean elevation at 7.5 arc
+seconds (USGS tile `30S030E_20101117_gmted_mea075.tif`, from
+`edcintl.cr.usgs.gov/downloads/sciweb1/shared/topo/downloads/GMTED/Global_tiles_GMTED/075darcsec/mea/E030/`),
+cut to Mozambique's bounding box and masked to its admin 0 polygon
+(`moz_admn_ad0_py_s1_INE_pp.shp`) with GDAL, no resampling: outside the
+country is nodata, as in Venezuela's. WGS 1984, Int16, LZW, 12.6 MB,
+-5 to 2,394 m. The copy tool doesn't list it, so it is never overwritten
+or removed. (Venezuela's own DEM has 6.25 arc second cells, so it was
+resampled from GMTED's 7.5 at some point.)
+
+### Nepal's roads: made for the test copy
+
+`2026-npl-001/GIS/2_Active_Data/232_tran/npl_tran_rds_ln_s0_naturalearth_pp.shp`
+is not in the live project, whose only road lines are a 395 MB OSM file.
+It is made like Venezuela's Natural Earth roads: Natural Earth 10 m roads
+(`ne_10m_roads`, version 5.0.0, from
+`naciscdn.org/naturalearth/10m/cultural/ne_10m_roads.zip`), cut to Nepal's
+admin 0 polygon (`npl_admn_ad0_py_s1_ocha_pp.shp`) with GDAL, keeping
+Natural Earth's fields. 31 roads, `type` "Road" (9) or "Unknown" (22): no
+"Major Highway", so both road styles draw them all as secondary roads.
+
+Next to it, `npl_tran_rds_ln_s0_osm_pp_mainroads.shp` (25 MB) is the live
+OSM roads file (`npl_tran_rds_ln_s0_osm_pp_roads.shp`, 395 MB, 580,197
+roads) with only its main roads kept: `fclass` motorway, trunk, primary,
+secondary or tertiary, and their links (17,967 roads, all fields). Those are
+the classes the standard CMF's `tran_rds_ln_osm_prim-sec` and
+`tran_rds_ln_osm_web_prim-sec` styles draw. The script doesn't use OSM
+roads yet (its road layers match Natural Earth files only).
+
+The copy tool lists neither file, so they are never overwritten or
+removed.
 
 ### Layer files: from the standard CMF
 
