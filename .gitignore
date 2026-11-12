@@ -11,3 +11,6 @@ __pycache__/
 Index/
 GpMessages/
 .ipynb_checkpoints/
+
+# Personal notes for Claude, not part of the project
+1_instructions_claude.txt
