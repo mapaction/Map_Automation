@@ -32,7 +32,7 @@ MAIN_MAP_PROJECTION = None
 LOCATION_MAP_PROJECTION = None
 
 # Layout: name of a .pagx file in <map_templates>/321_arcpro, without the
-# extension, e.g. "landscape_a3_marginalia_inside".
+# extension, e.g. "landscape_a3".
 LAYOUT = None
 
 
@@ -98,7 +98,7 @@ TRANSLATIONS = {
 
 # Base project in <map_templates>/321_arcpro. Each map starts as a copy of it;
 # its own maps and layouts are replaced by the chosen .pagx layout.
-TEMPLATE_FILE = "arcpro_templates_automation_test.aprx"
+TEMPLATE_FILE = "arcpro_templates_automation.aprx"
 
 
 # --- Folders inside the standard project structure ---------------------------

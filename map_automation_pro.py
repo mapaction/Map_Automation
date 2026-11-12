@@ -348,11 +348,15 @@ def pretty_name(spatial_reference):
 # Layouts (.pagx files)
 # =============================================================================
 
+PAGE_UNIT_NAMES = {1025: "mm", 1033: "cm", 109008: "in"}  # .pagx page unit WKIDs
+
+
 def page_size(pagx):
-    """(width, height) of a .pagx layout's page, or None if unreadable."""
+    """(width, height, unit) of a .pagx layout's page, or None if unreadable."""
     try:
         page = json.loads(pagx.read_text(encoding="utf-8-sig"))["layoutDefinition"]["page"]
-        return page["width"], page["height"]
+        unit = PAGE_UNIT_NAMES.get((page.get("units") or {}).get("uwkid"), "")
+        return page["width"], page["height"], unit
     except (KeyError, ValueError, OSError):
         return None
 
@@ -361,9 +365,9 @@ def describe_layout(pagx):
     size = page_size(pagx)
     if not size:
         return pagx.stem
-    width, height = size
+    width, height, unit = size
     shape = "landscape" if width > height else "portrait"
-    return f"{pagx.stem}  ({shape}, {width:.0f} x {height:.0f} mm)"
+    return f"{pagx.stem}  ({shape}, {width:g} x {height:g} {unit})".replace(" )", ")")
 
 
 def country_shape_hint(admin0, spatial_reference):
@@ -961,7 +965,8 @@ def style_layout(layout):
 
 
 ISO_PAGE_SIZES = {(1189, 841): "A0", (841, 594): "A1", (594, 420): "A2",
-                  (420, 297): "A3", (297, 210): "A4"}  # mm, long side first
+                  (420, 297): "A3", (297, 210): "A4",
+                  (432, 279): "Tabloid"}  # mm, long side first (tabloid: 17 x 11 in)
 
 
 def scale_text(layout):
@@ -1221,9 +1226,28 @@ def create_project(template, pagx, target, paths):
         aprx.deleteItem(map_obj)
     progress(f"importing the layout {pagx.name}")
     aprx.importDocument(str(pagx))
+    removed = clear_imported_layers(aprx)
+    if removed:
+        progress(f"removed {removed} layer(s) that came with the layout")
     progress("saving the project")
     save_with_retry(aprx)
     del aprx
+
+
+def clear_imported_layers(aprx):
+    """Remove the layers and tables a .pagx brings in its maps (the standard
+    layouts keep those of the project they were made in), so each map shows
+    only the layers the script adds. Returns how many were removed."""
+    removed = 0
+    for map_obj in aprx.listMaps():
+        for layer in map_obj.listLayers():
+            if "\\" not in layer.longName:  # top level; a group takes its members with it
+                map_obj.removeLayer(layer)
+                removed += 1
+        for table in map_obj.listTables():
+            map_obj.removeTable(table)
+            removed += 1
+    return removed
 
 
 def add_map_layers(aprx, map_spec, resolved, paths):

@@ -4,6 +4,10 @@ Copies each file listed in test_data_manifest.txt (paths relative to the
 project root) from the live Nextcloud project into the test copy. The live
 project is only read, never written to.
 
+The templates in 32_Map_Templates/321_arcpro are not copied from live: the
+layouts (.pagx) and the base project (arcpro_templates_automation.aprx,
+tidied here with tools/clean_template.py) come from the standard CMF, by hand.
+
 By default only missing files are copied. With --refresh, files whose size
 differs from the live copy are replaced too, except the files in
 LOCAL_CHANGES, which are deliberately different in the test copy.
@@ -28,7 +32,6 @@ LOCAL_CHANGES = {
     LAYER_FILES + "admn_adx_py_all_reference.lyrx",   # Bird / Navassa Island labels hidden
     LAYER_FILES + "admn_adx_py_all_location.lyrx",    # Bird / Navassa Island labels hidden
     LAYER_FILES + "admn_ad1_py_all_reference.lyrx",   # standard CMF label (name + pcode)
-    "GIS/3_Mapping/32_Map_Templates/321_arcpro/arcpro_templates_automation_test.aprx",  # tidied by tools/clean_template.py
 }
 
 

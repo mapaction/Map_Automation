@@ -141,7 +141,7 @@ never overwritten by the copy tool:
 | `event_description.json` | `language_iso2` is `es` (the country language; the live file says `en`); disclaimer and donor credit translated to English; Spanish versions added (`default_disclaimer_text_ES`, `default_donor_credits_ES`, `donors_ES`); `donors` set to `["the United States"]` (the live file's list is empty, but its maps show the US flag). |
 | `312_Layer_files/3121_arcpro/admn_adx_py_all_reference.lyrx`, `admn_adx_py_all_location.lyrx` | Bird Island and Navassa Island are not labelled. |
 | `312_Layer_files/3121_arcpro/admn_ad1_py_all_reference.lyrx` | Label expression put back to the standard CMF's `[ADM1_EN] & vbNewLine & [ADM1_PCODE]` (the live copy labels with `[ADM1_PCODE]` only), so the script can switch it to `ADM1_ES`. |
-| `32_Map_Templates/321_arcpro/arcpro_templates_automation_test.aprx` | Tidied with `tools/clean_template.py`: old tool and notebook history and broken connections (to the project the template was made in) removed; default geodatabase and toolbox set to `GIS/6_Pro_Default_Files`. The script also tidies every project it makes, whatever the template. |
+| `32_Map_Templates/321_arcpro/*.pagx`, `arcpro_templates_automation.aprx` | From the standard CMF (not live): its 2025 layouts, with room made for the disclaimer and QR caption, and an empty base project. The base project is also tidied with `tools/clean_template.py`: old tool and notebook history and broken connections (to the project the template was made in) removed; default geodatabase and toolbox set to `GIS/6_Pro_Default_Files`. The script also tidies every project it makes, whatever the template. |
 
 **Bird and Navassa Island labels.** The labels are hidden with
 `ROMNAM NOT IN ('Bird Island', 'Navassa Island')`. The ISO code alone can't
@@ -177,7 +177,7 @@ The layouts have a donor logo placeholder (a picture of
 donor logo"). The script replaces it with the logo of each donor in the
 `donors` list of `event_description.json`, side by side, as large as fits
 in the placeholder's box and aligned as the placeholder was (bottom right on
-`landscape_a3_marginalia_inside`). Placeholders off the page are left alone.
+`landscape_a3`). Placeholders off the page are left alone.
 
 Each donor's logo is found in `GIS/3_Mapping/31_Resources/315_Logos`:
 the file or folder given in `DONOR_LOGOS` in the config, or else the folder
@@ -231,7 +231,7 @@ For testing, pipe in the answers to its questions (PowerShell):
 
 ```
 Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
-"2", "19N", "0", "3" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py
+"2", "19N", "0", "2" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py
 ```
 
 It asks three questions:
@@ -242,12 +242,15 @@ It asks three questions:
 2. **Location map projection:** the same options, plus `0` for "same as the
    Main map".
 3. **Layout:** one of the `.pagx` files in
-   `GIS/3_Mapping/32_Map_Templates/321_arcpro`. For initial maps, choose a
-   layout matching the country's shape; the script says how wide the country
-   is compared with its height.
+   `GIS/3_Mapping/32_Map_Templates/321_arcpro`: the standard CMF's 2025
+   layouts, `landscape_` or `portrait_` and `a0`, `a3` or `tabloid`. For
+   initial maps, choose a layout matching the country's shape; the script
+   says how wide the country is compared with its height. The layouts'
+   maps still hold layers from the project they were made in; the script
+   removes them.
 
-For the Venezuela test: UTM `19N`, `0` (same as Main map),
-`landscape_a3_marginalia_inside`.
+For the Venezuela test: UTM `19N`, `0` (same as Main map), `2`
+(`landscape_a3`).
 
 ## Languages
 
@@ -321,7 +324,7 @@ Everything you are likely to change is in `map_automation_pro_config.py`:
 |---|---|
 | `TEST_MODE` | `True` deletes all previous outputs of the script before each run. Only works where `TEST_ENVIRONMENT.txt` exists. Set to `False` for real use. |
 | `MAPS_TO_RUN` | Map codes to build, e.g. `["MA901"]`. `None` builds all. |
-| `MAIN_MAP_PROJECTION`, `LOCATION_MAP_PROJECTION`, `LAYOUT` | Answers to the start-up questions. `None` asks; e.g. `"UTM 19N"`, `"SAME"`, `"landscape_a3_marginalia_inside"` skip the question. |
+| `MAIN_MAP_PROJECTION`, `LOCATION_MAP_PROJECTION`, `LAYOUT` | Answers to the start-up questions. `None` asks; e.g. `"UTM 19N"`, `"SAME"`, `"landscape_a3"` skip the question. |
 | `LANGUAGE_NAMES`, `TRANSLATIONS` | Languages maps can be made in (with each one's own name), and translations of the fixed English text (legend labels, "Data Sources"...). See "Languages". |
 | `ADMIN_LEVEL_NAMES` | What each country calls its admin levels (Venezuela: State / Estado, Municipality / Municipio, Parish / Parroquia), by language, for the admin boundaries in the legend. |
 | `TEMPLATE_FILE` | Base project each map starts from. |
@@ -355,7 +358,7 @@ disclaimer, donor credit and donors in each map language, JPEG resolution) come 
   confirmed by opening the project in ArcGIS Pro.
 - The feather is not yet added to the Location map.
 - MA002, MA003 and MA004 are defined but not tested yet.
-- Only `landscape_a3_marginalia_inside` has been tested since the scale bar,
+- Only `landscape_a3` has been tested since the scale bar,
   legend column and group background changes; the other layouts (including
   portrait, with its two-column legend) have not.
 - Venezuela's admin 1 and 2 data only has Spanish names (`ADM1_ES`), so the

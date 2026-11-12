@@ -85,4 +85,4 @@ For another example project, replace 2026-ven-001 with its folder name.
 Then run the test from that folder, as described in the repository's
 README.md ("Running the script"):
 
-    "2", "19N", "0", "3", "ES" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py
+    "2", "19N", "0", "2", "ES" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py

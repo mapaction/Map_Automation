@@ -58,9 +58,26 @@ hand from this repo into the standard CMF (repo 3), so future responses start
 with it. This is a deliberate plain copy, not a git submodule or similar. The
 copy must be real files, not symlinks. Only do this when the user asks. Repo 3
 already holds older automation material (e.g.
-`20YYiso3nn/GIS/7_Python/71_Jupyter/Map_Automation.ipynb` and
 `GIS/3_Mapping/31_Resources/318_Python_scripts/map_automation_*.py`); ask the
 user what replaces what before copying.
+
+**Templates (decided Nov 2026):** the script uses the standard CMF's 2025
+layouts (felpave's `landscape_a0/a3/tabloid.pagx`, `portrait_*`), not the
+`*_marginalia_*` layouts made during the Venezuela notebook work, which are
+gone from the test copy (still in live; leave them). The base project is
+`arcpro_templates_automation.aprx` (was `..._test.aprx`), kept in the
+standard CMF because the script needs one; it is empty (no maps or
+layouts). On the user's branch `add-map-automation-notebook` of repo 3
+(commits `b455c66`, `24c1ec2`; not pushed) the changes from `master` are:
+that base project added; the notebook and
+`blank_template_for_running_Jupyter_automation.aprx` removed; and, at the
+user's request, the A3 and tabloid layouts given a 5 mm taller disclaimer
+box (17 mm; the elements above it moved up 5 mm) and a 35 mm wide QR
+caption box as tall as the QR code (both edited as JSON, keeping Pro's
+formatting; nothing else changed). The
+test copy's layouts and base project come from repo 3, not live (not in
+the manifest). The 2025 layouts' maps keep 16 Myanmar layers from the
+project they were made in; `clear_imported_layers` removes them.
 
 Because the script will run inside the standard CMF structure, it must keep
 relying only on that structure (`cmf_description.json`,
@@ -98,13 +115,13 @@ the folder is unzipped there and the symlinks are made by hand.
 ## Running and testing
 
 The questions (projections, layout) are answered on stdin. For the
-standard test, pipe in the answers (UTM 19N, location map = same, layout 3 =
-`landscape_a3_marginalia_inside`); it builds MA801 (English) and MA901
+standard test, pipe in the answers (UTM 19N, location map = same, layout 2 =
+`landscape_a3`); it builds MA801 (English) and MA901
 (Spanish):
 
 ```
 Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
-"2", "19N", "0", "3" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py
+"2", "19N", "0", "2" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py
 ```
 
 - PowerShell piping adds a BOM; `ask()` strips it. Piping from Git Bash into
@@ -248,9 +265,7 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   copy says `es`. Tell the user before a live run.
 - At release, the script goes in the standard CMF's
   `20YYiso3nn/GIS/7_Python/map_automation/` (a new folder; `7_Python`
-  itself exists). The standard CMF's
-  `71_Jupyter/blank_template_for_running_Jupyter_automation.aprx` belonged
-  to the old notebook; ask the user whether it should go.
+  itself exists).
 
 - MA002 to MA004 are configured but untested by request.
 - The `PREFERRED_DATASETS` choices were picked by Claude for testing; confirm
@@ -261,14 +276,15 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
 - The live `event_description.json` has `"donors": []`, so a live run would
   remove the logo placeholder rather than show the US flag its maps use.
   The test copy lists `"the United States"`. Tell the user before a live run.
-- Donor logos are tested on `landscape_a3_marginalia_inside` only. Other
-  layouts' placeholders (`other logo` in the `_bottom`/`_leftside` ones; the
-  A0 layouts have none) are untested.
+- Donor logos are tested on `landscape_a3` only. The other A3 and tabloid
+  layouts have the same `Logo - Placeholder`; the A0 layouts have none.
+- The layout boxes fit the test copy's English and Spanish disclaimer
+  (four lines) and QR caption. A longer disclaimer would be cut off.
 - The standard CMF's `carto_fea_py_all.lyrx` still has the old `xpar`
   symbol. The script doesn't need it changed, but the user may want to.
 - The opening tabs and project tidying (step 8) are checked with arcpy only;
   the user has yet to confirm the result in ArcGIS Pro.
-- The standard CMF's template has the same clutter as the test copy's had.
+- The standard CMF's base project has the same clutter as the test copy's had.
   The script copes, but `tools/clean_template.py` could be run on it at
   release time (with the user's say-so).
 - The Spanish in `TRANSLATIONS` and `SOURCE_NAMES` (and MA901's title and
@@ -281,9 +297,7 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   `admn_ad1_py_all_reference.lyrx` had to be put back to the standard label
   (the live one labels P-codes only); it is a `LOCAL_CHANGES` file.
 - Since the scale bar, legend columns and group background were added, only
-  `landscape_a3_marginalia_inside` has been run. Portrait layouts (two-column
+  `landscape_a3` has been run. Portrait layouts (two-column
   legend) and right/centre-anchored scale bars are untested.
 - Small admin 1 polygons are labelled as a numbered list placed by Pro
   (from the `.lyrx` label settings); on MA901 it sits partly over Colombia.
-- The `.pagx` files (June) may differ from the same-named layouts inside the
-  template `.aprx` (October). The script uses the `.pagx`.
