@@ -8,14 +8,20 @@ everything in this folder except this file.
 Downloads
 ---------
 
-2026-ven-001 (Venezuela, about 165 MB zipped, 410 MB unzipped)
-    https://drive.google.com/file/d/1OmVZ-td0C2ExQI3LGc3eXzxozhueKe8u/view?usp=sharing
+All three are in one Google Drive folder:
+    https://drive.google.com/drive/folders/1auF9PEoyUWLgyvp3YEsLJoin4JLtnSqO
 
-2026-moz-001 (Mozambique)
-    (link to be added once uploaded)
+2026-ven-001 (Venezuela, about 165 MB zipped)
+    https://drive.google.com/file/d/1rwdjYo-BfsXqSQZRnfDomONZzTryoMhy/view
 
-2026-npl-001 (Nepal)
-    (link to be added once uploaded)
+2026-moz-001 (Mozambique, about 165 MB zipped)
+    https://drive.google.com/file/d/1isFJFBFTcasueej6Llrx99iF8D7Hhp-f/view
+
+2026-npl-001 (Nepal, about 190 MB zipped)
+    https://drive.google.com/file/d/1nj-BOtyhl_dZxTQaZcGRTCSvJmVPTdOo/view
+
+(Uploaded with rclone, which replaces each file in place on later uploads,
+so these links stay the same.)
 
 
 1) Download

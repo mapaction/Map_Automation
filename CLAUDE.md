@@ -114,9 +114,21 @@ the folder is unzipped there and the symlinks are made by hand.
   README.md. All layer files come from the standard CMF, not live. Steps in
   `cmf_examples/README.txt`.
 - After changing an example, `python tools/zip_example.py 2026-ven-001`
-  writes `../2026-ven-001.zip` (no symlinks, outputs or clutter) for the
-  user to upload to Drive. Don't upload it yourself. If the link changes,
-  update `cmf_examples/README.txt`.
+  writes `../2026-ven-001.zip` (no symlinks, outputs or clutter) for
+  Google Drive. Upload with rclone (set up Nov 2026): remote `gdrive:`,
+  scope `drive.file` (it only sees files it uploaded), exe at
+  `%LOCALAPPDATA%\Microsoft\WinGet\Links\rclone.exe` (may not be on PATH).
+  Ask the user before each upload. The user's folder (the zips get its
+  sharing): `rclone copy ..\2026-ven-001.zip gdrive:
+  --drive-root-folder-id 1auF9PEoyUWLgyvp3YEsLJoin4JLtnSqO`, run from
+  PowerShell (replaces the file, keeping its link). **Never read
+  `%APPDATA%\rclone\rclone.conf` or print its contents** (it holds the
+  user's Google token); never run `rclone config show`. If the link
+  changes, update `cmf_examples/README.txt`. The remote uses rclone's
+  shared client ID, which Google is retiring during 2026; if uploads
+  start failing with an auth error, the user needs their own client ID
+  (rclone.org/drive/#making-your-own-client-id), set up by them, not
+  through this conversation.
 - Since the examples aren't in git, changes to them (e.g. a `LOCAL_CHANGES`
   file) don't show in `git status` or diffs. Mention them to the user so
   the Drive copy gets updated.
