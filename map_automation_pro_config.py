@@ -18,7 +18,7 @@ from typing import NamedTuple
 TEST_MODE = True
 
 # Map codes to build on this run. None builds every map in MAPS below.
-MAPS_TO_RUN = ["MA901"]
+MAPS_TO_RUN = ["MA801", "MA901"]
 
 
 # --- Questions asked at the start of a run ------------------------------------
@@ -35,10 +35,63 @@ LOCATION_MAP_PROJECTION = None
 # extension, e.g. "landscape_a3_marginalia_inside".
 LAYOUT = None
 
-# Language part of the admin 1 and 2 name fields used in labels: "EN" uses
-# ADM1_EN / ADM2_EN, "ES" uses ADM1_ES / ADM2_ES, and so on. The question
-# lists the ADMx_xx fields found in the data; its default is EN.
-ADMIN_LABEL_LANGUAGE = None
+
+# --- Languages ----------------------------------------------------------------
+# Each map has a map language (MapSpec.language below): the language of the
+# map's audience. The country language is language_iso2 in
+# event_description.json: the main language of the affected country.
+#
+# The map language sets:
+#   - the marginalia: title and summary (written in it in the MapSpec), the
+#     disclaimer, donor credit and donors (from event_description.json:
+#     default_disclaimer_text, default_donor_credits and donors in English,
+#     the same with _ES, _FR ... added for other languages; the run stops if
+#     a map needs one that is missing), the legend, data sources, producer
+#     and the layout's fixed text (TRANSLATIONS below);
+#   - the admin name fields used for the country name and labels (ADM0_xx,
+#     ADM1_xx, ADM2_xx). Where the data has no field in the map language, the
+#     country language's is used (e.g. ADM1_ES on an English map of
+#     Venezuela); with neither, the run stops.
+
+# Maps with no language set are in English.
+
+# Languages maps can be made in: code -> the language's own name, as the
+# off-page 'language' element shows it.
+LANGUAGE_NAMES = {
+    "EN": "English",
+    "ES": "Español",
+}
+
+# Fixed English text on the maps and its translations. Used for legend
+# labels (from the layer files' symbols, whole labels only), LEGEND_HEADINGS,
+# the producer line, and phrases in the layout's own fixed text (e.g. "Data
+# Sources"). English text with no translation here stays English, with a
+# warning before the maps are built.
+TRANSLATIONS = {
+    "ES": {
+        # Layout text and producer
+        "Data Sources": "Fuentes de datos",
+        "Map created by": "Mapa elaborado por",
+        "Scan for latest maps": "Escanee para ver los mapas más recientes",
+        "Produced by": "Producido por",
+        # Legend labels and headings
+        "National capital": "Capital nacional",
+        "City": "Ciudad",
+        "Airport (large)": "Aeropuerto (grande)",
+        "Airport (medium)": "Aeropuerto (mediano)",
+        "Seaport": "Puerto marítimo",
+        "Coastline": "Línea de costa",
+        "International": "Internacional",
+        "Admin 1": "Admin 1",
+        "Admin 2": "Admin 2",
+        "River": "Río",
+        "Lake": "Lago",
+        "Primary road": "Carretera principal",
+        "Secondary road": "Carretera secundaria",
+        "Rail": "Ferrocarril",
+        "Elevation (m)": "Elevación (m)",
+    },
+}
 
 
 # --- Template ---------------------------------------------------------------
@@ -85,24 +138,135 @@ PREFERRED_DATASETS = {
     "tran_rrd_ln_all": "ven_tran_rrd_ln_s0_naturalearth_pp.shp",
 }
 
-# Country name shown on the map. None reads it from the admin 0 data, using
-# the ADM0_<language> field (language from event_description.json).
+# Country name shown on every map, whatever its language. None reads it from
+# the admin 0 data, in the map language (ADM0_xx, see "Languages" above).
 COUNTRY_NAME = None
 
 # How each data source (the lower-case source part of data file names, e.g.
 # ven_admn_ad0_py_s1_<ine>_pp_country.shp) is written in the map's data
-# sources text. The project's own source list comes first: 06_source.csv in
-# 2_Active_Data/200_data_name_lookup (its Description column). These names
-# are only used for sources missing from it. Sources in neither are shown as
-# they are, with a warning.
+# sources text, by map language.
+# English: the project's own source list comes first: 06_source.csv in
+# 2_Active_Data/200_data_name_lookup (its Description column). "EN" here is
+# only used for sources missing from it, so it is None for the sources it
+# lists. Sources only some copies of 06_source.csv list (gmted, ghsl, un...)
+# have an English name here too.
+# Other languages: from here only. A source with no name in the map language
+# is shown in English (or as it is), with a warning.
 SOURCE_NAMES = {
-    "gmted": "GMTED",
-    "ine": "INE",
-    "mapaction": "MapAction",
-    "naturalearth": "Natural Earth",
-    "ourairports": "OurAirports",
-    "un": "UN",
-    "worldportindex": "World Port Index",
+    # In 06_source.csv
+    "alertnet": {"EN": None, "ES": "Alertnet"},
+    "amb": {"EN": None, "ES": "Servicio de ambulancias"},
+    "aster": {"EN": None, "ES": "Advanced Spaceborne Thermal Emission and Reflection Radiometer"},
+    "bart": {"EN": None, "ES": "Collins Bartholomew"},
+    "ciesin": {"EN": None, "ES": "Center for International Earth Science Information Network"},
+    "civdef": {"EN": None, "ES": "Defensa civil nacional"},
+    "clusteragriculture": {"EN": None, "ES": "Clúster de Agricultura"},
+    "clustercccm": {"EN": None, "ES": "Clúster de CCCM"},
+    "clusterearlyrecovery": {"EN": None, "ES": "Clúster de Recuperación Temprana"},
+    "clusteremergcomms": {"EN": None, "ES": "Clúster de Telecomunicaciones de Emergencia"},
+    "clusteremergshelter": {"EN": None, "ES": "Clúster de Alojamiento de Emergencia"},
+    "clusterhealth": {"EN": None, "ES": "Clúster de Salud"},
+    "clusterlogistics": {"EN": None, "ES": "Clúster de Logística"},
+    "clusternutrition": {"EN": None, "ES": "Clúster de Nutrición"},
+    "clusterprotection": {"EN": None, "ES": "Clúster de Protección"},
+    "clusterwash": {"EN": None, "ES": "Clúster de WASH"},
+    "conred": {"EN": None, "ES": "Coordinadora Nacional para la Reducción de Desastres"},
+    "dominode": {"EN": None, "ES": "Dominode"},
+    "esri": {"EN": None, "ES": "ESRI"},
+    "eudasm": {"EN": None, "ES": "European Digital Archive of Soil Maps"},
+    "europatech": {"EN": None, "ES": "Europa Technology"},
+    "fact": {"EN": None, "ES": "Equipo de Evaluación y Coordinación en el Terreno"},
+    "fao": {"EN": None, "ES": "Organización de las Naciones Unidas para la Alimentación y la Agricultura"},
+    "fbos": {"EN": None, "ES": "Oficina de Estadística de Fiyi"},
+    "feat": {"EN": None, "ES": "Flash Environmental Assessment Tool"},
+    "fire": {"EN": None, "ES": "Servicio de bomberos"},
+    "gadm": {"EN": None, "ES": "GADM Global Administrative Areas"},
+    "gaul": {"EN": None, "ES": "Global Administrative Unit Layers"},
+    "ge": {"EN": None, "ES": "Google Earth"},
+    "geobnd": {"EN": None, "ES": "geoboundaries.org"},
+    "geodar": {"EN": "Geodar", "ES": "Geodar"},
+    "geoeye": {"EN": None, "ES": "GeoEye"},
+    "ghsl": {"EN": "Global Human Settlement Layer", "ES": "Global Human Settlement Layer"},
+    "gist": {"EN": None, "ES": "Geographic Information Support Team"},
+    "gmted": {"EN": "GMTED", "ES": "GMTED"},
+    "googleearth": {"EN": None, "ES": "Google Earth"},
+    "govd": {"EN": None, "ES": "Gobierno regional"},
+    "govl": {"EN": None, "ES": "Gobierno local"},
+    "govn": {"EN": None, "ES": "Gobierno nacional"},
+    "gppd": {"EN": "Global power plant database", "ES": "Global Power Plant Database"},
+    "gps": {"EN": None, "ES": "GPS"},
+    "gpw": {"EN": None, "ES": "Gridded Population of the World"},
+    "grump": {"EN": None, "ES": "Global Rural-Urban Mapping Project"},
+    "hit": {"EN": None, "ES": "Hazard Identification Tool"},
+    "hydrosheds": {"EN": None, "ES": "HydroSHEDS"},
+    "igad": {"EN": None, "ES": "Autoridad Intergubernamental para el Desarrollo"},
+    "insarag": {"EN": None, "ES": "INSARAG"},
+    "iscgm": {"EN": None, "ES": "ISCGM Global Mapping"},
+    "jdf": {"EN": None, "ES": "MDE de J. de Ferranti (al norte de SRTM)"},
+    "landsat": {"EN": None, "ES": "Landsat Geocover"},
+    "landscan": {"EN": None, "ES": "LandScan"},
+    "mag": {"EN": None, "ES": "Mines Advisory Group"},
+    "mapaction": {"EN": None, "ES": "MapAction"},
+    "mapstor": {"EN": None, "ES": "Mapas topográficos rusos escaneados (MapStor)"},
+    "merlin": {"EN": None, "ES": "Merlin"},
+    "met": {"EN": None, "ES": "Servicio meteorológico nacional"},
+    "mil": {"EN": None, "ES": "Fuerzas armadas nacionales"},
+    "mimu": {"EN": None, "ES": "Myanmar Information Management Unit"},
+    "mix": {"EN": None, "ES": "Varias fuentes"},
+    "modis": {"EN": None, "ES": "Moderate Resolution Imaging Spectroradiometer"},
+    "msf": {"EN": None, "ES": "Médicos Sin Fronteras"},
+    "navteq": {"EN": None, "ES": "Navteq"},
+    "nga": {"EN": None, "ES": "National Geospatial-Intelligence Agency"},
+    "ngagn": {"EN": None, "ES": "Nomenclátor GeoNames de la NGA"},
+    "ngashore": {"EN": None, "ES": "Líneas de costa de la NGA"},
+    "noaa": {"EN": None, "ES": "Administración Nacional Oceánica y Atmosférica (NOAA)"},
+    "npa": {"EN": None, "ES": "Ayuda Popular Noruega"},
+    "ocha3w": {"EN": None, "ES": "Base de datos 3W de OCHA"},
+    "osm": {"EN": None, "ES": "OpenStreetMap"},
+    "ourairports": {"EN": None, "ES": "Our Airports"},
+    "oxfam": {"EN": None, "ES": "Oxfam"},
+    "phc": {"EN": None, "ES": "Censo de Población y Vivienda de Tonga"},
+    "police": {"EN": None, "ES": "Servicio de policía"},
+    "salb": {"EN": None, "ES": "Second Administrative Level Boundaries"},
+    "spcsdd": {"EN": None, "ES": "Secretaría de la Comunidad del Pacífico, División de Estadística para el Desarrollo"},
+    "srtm": {"EN": None, "ES": "Shuttle Radar Topography Mission"},
+    "statoid": {"EN": None, "ES": "Statoid: datos de unidades administrativas"},
+    "tdos": {"EN": None, "ES": "Departamento de Estadística de Tonga"},
+    "trmm": {"EN": None, "ES": "Tropical Rainfall Measuring Mission"},
+    "tsf": {"EN": None, "ES": "Telecom Sin Fronteras"},
+    "un": {"EN": "UN", "ES": "ONU"},
+    "uncs": {"EN": None, "ES": "Sección de Cartografía de la ONU"},
+    "undac": {"EN": None, "ES": "Equipo de las Naciones Unidas para la Evaluación y Coordinación en Casos de Desastre"},
+    "undp": {"EN": None, "ES": "Programa de las Naciones Unidas para el Desarrollo"},
+    "unfis": {"EN": None, "ES": "Servicios de Información de Campo de OCHA"},
+    "ungiwg": {"EN": None, "ES": "UNGIWG Core Geodatabase"},
+    "unhic": {"EN": None, "ES": "Centro de Información Humanitaria de la ONU"},
+    "unicef": {"EN": None, "ES": "UNICEF"},
+    "unifad": {"EN": None, "ES": "Fondo Internacional de Desarrollo Agrícola"},
+    "uniom": {"EN": None, "ES": "Organización Internacional para las Migraciones"},
+    "unknown": {"EN": None, "ES": "Desconocida"},
+    "unma": {"EN": None, "ES": "Servicio de las Naciones Unidas de Actividades relativas a las Minas"},
+    "unocha": {"EN": None, "ES": "OCHA"},
+    "unosat": {"EN": None, "ES": "UNOSAT"},
+    "unrw": {"EN": None, "ES": "ReliefWeb"},
+    "unsdit": {"EN": None, "ES": "UN-SDI-T"},
+    "unwfp": {"EN": None, "ES": "Programa Mundial de Alimentos"},
+    "unwho": {"EN": None, "ES": "Organización Mundial de la Salud"},
+    "usams": {"EN": None, "ES": "Servicio Cartográfico del Ejército de EE. UU."},
+    "usgs": {"EN": None, "ES": "USGS"},
+    "usnhc": {"EN": None, "ES": "Centro Nacional de Huracanes de EE. UU."},
+    "utpcl": {"EN": None, "ES": "Colección de mapas de la Biblioteca Perry-Castañeda, Universidad de Texas"},
+    "vmap": {"EN": None, "ES": "Vmap"},
+    "watmis": {"EN": "Water Mission", "ES": "Water Mission"},  # in the live 06_source.csv only
+    "wdpa": {"EN": None, "ES": "Base de Datos Mundial sobre Áreas Protegidas"},
+    "wfp": {"EN": None, "ES": "Programa Mundial de Alimentos"},
+    "wiki": {"EN": None, "ES": "Wikipedia"},
+    "worldpop": {"EN": None, "ES": "World Pop"},
+    "worldports": {"EN": None, "ES": "World Port Index"},
+    # Not in 06_source.csv
+    "ine": {"EN": "INE", "ES": "INE"},
+    "naturalearth": {"EN": "Natural Earth", "ES": "Natural Earth"},
+    "worldportindex": {"EN": "World Port Index", "ES": "World Port Index"},
 }
 
 
@@ -231,7 +395,8 @@ LOGO_PLACEHOLDER_IMAGE = "Placeholder_donor_logo"
 LOGO_GAP_MM = 2   # space between logos
 
 # Logo of each donor, as a file or folder inside 315_Logos. Donor names are
-# matched ignoring case, punctuation and a leading "the". A donor not listed
+# matched ignoring case, punctuation and a leading article ("the", "los"...).
+# Donor names in other languages (donors_ES ...) need their own entry. A donor not listed
 # here uses the 315_Logos folder of the same name, if there is one (its first
 # .png, else .jpg ... picture, preferring RGB over CMYK).
 DONOR_LOGOS = {
@@ -242,6 +407,7 @@ DONOR_LOGOS = {
     "USAID": "BHA-USAID/usaid.png",
     "BHA": "BHA-USAID/usaid.png",
     "United States": "US_State_Dept/US_flag__US_State_Dept_specs.png",
+    "Estados Unidos": "US_State_Dept/US_flag__US_State_Dept_specs.png",
     "US State Department": "US_State_Dept/US_flag__US_State_Dept_specs.png",
     "Netherlands Ministry of Foreign Affairs": "Netherlands/MinForeign_Affairs_Netherlands.JPG",
     "H2H Network": "H2H/H2HNetwork_logo_full_lockup_BLACK_RGB.png",
@@ -258,6 +424,21 @@ LEGEND_EXCLUDE = [
     "admn_adx_py_all_reference",
     "admn_adx_ln_all_reference",
 ]
+
+# What each country calls its admin levels, by language, for the legend
+# labels of admin boundary lines (admn_ad1_ln_..., admn_ad2_ln_...). Keyed by
+# the affected country's lower-case ISO3 code, then admin level. English maps
+# show "English (country language)", e.g. "State (Estado)"; maps in other
+# languages show the country language's name, e.g. "Estado". Countries or
+# levels missing here keep the layer file's label (e.g. "Admin 1"), with a
+# warning.
+ADMIN_LEVEL_NAMES = {
+    "ven": {
+        "1": {"EN": "State", "ES": "Estado"},
+        "2": {"EN": "Municipality", "ES": "Municipio"},
+        "3": {"EN": "Parish", "ES": "Parroquia"},
+    },
+}
 
 # Legend headings: the legend hides layer names and headings, except for
 # these layers, which show this heading above their symbols.
@@ -285,15 +466,20 @@ class MapSpec(NamedTuple):
 
     code        -- map code, e.g. "MA901"
     output_name -- used in the output file names: <code>-<version>-<output_name>.aprx/.jpg
-    title, summary -- text for the layout's title and summary elements
+                   (not translated)
+    title, summary -- text for the layout's title and summary elements, in
+                   the map language
     layers      -- layer names to add, top of the drawing order first. Each name
                    is added to every map frame that has a LayerSpec for it.
+    language    -- map language: a code in LANGUAGE_NAMES, e.g. "EN" or "ES".
+                   None means English. See "Languages" above.
     """
     code: str
     output_name: str
     title: str
     summary: str
     layers: list
+    language: str = None
 
 
 # Location map layers shared by every reference map.
@@ -306,9 +492,9 @@ _LOCATION_LAYERS = [
 
 MAPS = [
     MapSpec(
-        code="MA901",
+        code="MA801",
         output_name="country-overview-with-admin1-and-boundaries",
-        title="Country Overview with Admin 1 Boundaries and Topography",
+        title="Country overview with state boundaries and topography",
         summary="Country overview with topography displayed",
         layers=[
             "carto_fea_py_all",  # on top, so it fades everything outside the country
@@ -327,6 +513,31 @@ MAPS = [
             "admn_ad0_py_all_thematic",
             "admn_adx_py_all_reference",
         ] + _LOCATION_LAYERS,
+        language="EN",
+    ),
+    MapSpec(
+        code="MA901",
+        output_name="country-overview-with-admin1-and-boundaries",
+        title="Panorama del país con límites de estados y topografía",
+        summary="Panorama del país con la topografía",
+        layers=[
+            "carto_fea_py_all",  # on top, so it fades everything outside the country
+            "stle_stl_pt_natearth_cap-city",
+            "tran_air_pt_ourairports_lge-med",
+            "tran_por_pt_worldports",
+            "elev_cst_ln_all",
+            "admn_ad0_ln_all_reference",
+            "admn_ad1_ln_all_reference",
+            "phys_riv_ln_natearth",
+            "phys_lak_py_all",
+            "admn_adx_ln_all_reference",
+            "elev_dem_ras_all",
+            "elev_hsh_ras_all",
+            "admn_ad1_py_all_reference",
+            "admn_ad0_py_all_thematic",
+            "admn_adx_py_all_reference",
+        ] + _LOCATION_LAYERS,
+        language="ES",
     ),
     MapSpec(
         code="MA002",

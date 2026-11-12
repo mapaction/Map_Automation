@@ -14,7 +14,8 @@ few questions, then does the rest. For each map it:
    country's own ports), zooms the Main and Location maps to tidy scales, and
    sizes the scale bar,
 4. fills in the legend and the title, map number, GLIDE number, data sources,
-   disclaimer and other text, with white backgrounds behind the legend and
+   disclaimer and other text, in the map's language (see "Languages"), with
+   white backgrounds behind the legend and
    text boxes (one shared, partly transparent background for the
    bottom-right marginalia group), and puts the donors' logos in place of
    the layout's donor logo placeholder,
@@ -137,9 +138,9 @@ never overwritten by the copy tool:
 
 | File | Change |
 |---|---|
-| `event_description.json` | Language switched to English (`en`); disclaimer and donor credit translated; `donors` set to `["the United States"]` (the live file's list is empty, but its maps show the US flag). |
+| `event_description.json` | `language_iso2` is `es` (the country language; the live file says `en`); disclaimer and donor credit translated to English; Spanish versions added (`default_disclaimer_text_ES`, `default_donor_credits_ES`, `donors_ES`); `donors` set to `["the United States"]` (the live file's list is empty, but its maps show the US flag). |
 | `312_Layer_files/3121_arcpro/admn_adx_py_all_reference.lyrx`, `admn_adx_py_all_location.lyrx` | Bird Island and Navassa Island are not labelled. |
-| `312_Layer_files/3121_arcpro/admn_ad1_py_all_reference.lyrx` | Label expression put back to the standard CMF's `[ADM1_EN] & vbNewLine & [ADM1_PCODE]` (the live copy labels with `[ADM1_PCODE]` only), so the admin label language question can switch it to `ADM1_ES`. |
+| `312_Layer_files/3121_arcpro/admn_ad1_py_all_reference.lyrx` | Label expression put back to the standard CMF's `[ADM1_EN] & vbNewLine & [ADM1_PCODE]` (the live copy labels with `[ADM1_PCODE]` only), so the script can switch it to `ADM1_ES`. |
 | `32_Map_Templates/321_arcpro/arcpro_templates_automation_test.aprx` | Tidied with `tools/clean_template.py`: old tool and notebook history and broken connections (to the project the template was made in) removed; default geodatabase and toolbox set to `GIS/6_Pro_Default_Files`. The script also tidies every project it makes, whatever the template. |
 
 **Bird and Navassa Island labels.** The labels are hidden with
@@ -230,10 +231,10 @@ For testing, pipe in the answers to its questions (PowerShell):
 
 ```
 Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
-"2", "19N", "0", "3", "ES" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py
+"2", "19N", "0", "3" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py
 ```
 
-It asks four questions:
+It asks three questions:
 
 1. **Main map projection:** ArcGIS Pro default (latitude/longitude, WGS
    1984), a UTM zone (e.g. `19N`; the project's Data Scramble Sheet lists
@@ -244,12 +245,50 @@ It asks four questions:
    `GIS/3_Mapping/32_Map_Templates/321_arcpro`. For initial maps, choose a
    layout matching the country's shape; the script says how wide the country
    is compared with its height.
-4. **Admin label language:** the `xx` in the `ADM1_xx` / `ADM2_xx` name
-   fields used in admin 1 and 2 labels (default `EN`). The script lists the
-   name fields it found in the data. Admin 0 labels follow the event language.
 
 For the Venezuela test: UTM `19N`, `0` (same as Main map),
-`landscape_a3_marginalia_inside`, `ES` (the data only has `ADM1_ES`).
+`landscape_a3_marginalia_inside`.
+
+## Languages
+
+Two languages are involved:
+
+- **Map language:** the language of the map's audience, set per map
+  (`language` in its `MapSpec` in the config, e.g. `"ES"`). If it is not set,
+  the map is in English.
+- **Country language:** `language_iso2` in `event_description.json`, the main
+  language of the affected country.
+
+The map language sets:
+
+- **Marginalia.** Title and summary come from the `MapSpec`, so write them in
+  the map language. Disclaimer, donor credit and donors (for the logos) come
+  from `event_description.json`: `default_disclaimer_text`,
+  `default_donor_credits` and `donors` for English, and the same names
+  ending `_ES`, `_FR` ... for other languages. **If a map needs one that is
+  missing, the script stops and lists the fields to add.** Legend labels,
+  the "Elevation (m)" heading, "Produced by" and the layout's own fixed text
+  on the page ("Data Sources", "Map created by") are translated with
+  `TRANSLATIONS` in the config; anything without a translation stays English,
+  with a warning before the maps are built. Admin boundaries in the legend
+  are named from `ADMIN_LEVEL_NAMES` (per country, by language): English maps
+  show "English (country language)", e.g. "State (Estado)"; other maps show
+  the country language's name, e.g. "Estado". Data source names: English from
+  the project's `06_source.csv` (else `SOURCE_NAMES`), other languages from
+  `SOURCE_NAMES` (e.g. `un` is "UN" in English, "ONU" in Spanish). The
+  off-page `language` element gets the language's own name (`English`,
+  `Español`, from `LANGUAGE_NAMES`).
+- **Admin names** (country name and labels): the `ADM0_xx`, `ADM1_xx`,
+  `ADM2_xx` fields in the map language where the data has them, else in the
+  country language; with neither, the script stops. So an English map of
+  Venezuela has the country name from `ADM0_EN` but admin 1 labels from
+  `ADM1_ES` (there is no `ADM1_EN`).
+
+Not translated: map name, the off-page metadata (product type, status,
+themes, scale, date, time zone...), and labels of non-admin layers (towns,
+neighbouring countries: these come from their own data fields).
+
+The test runs MA801 in English and MA901 in Spanish.
 
 ## Map scales, scale bar and legend
 
@@ -282,28 +321,31 @@ Everything you are likely to change is in `map_automation_pro_config.py`:
 |---|---|
 | `TEST_MODE` | `True` deletes all previous outputs of the script before each run. Only works where `TEST_ENVIRONMENT.txt` exists. Set to `False` for real use. |
 | `MAPS_TO_RUN` | Map codes to build, e.g. `["MA901"]`. `None` builds all. |
-| `MAIN_MAP_PROJECTION`, `LOCATION_MAP_PROJECTION`, `LAYOUT`, `ADMIN_LABEL_LANGUAGE` | Answers to the start-up questions. `None` asks; e.g. `"UTM 19N"`, `"SAME"`, `"landscape_a3_marginalia_inside"`, `"ES"` skip the question. |
+| `MAIN_MAP_PROJECTION`, `LOCATION_MAP_PROJECTION`, `LAYOUT` | Answers to the start-up questions. `None` asks; e.g. `"UTM 19N"`, `"SAME"`, `"landscape_a3_marginalia_inside"` skip the question. |
+| `LANGUAGE_NAMES`, `TRANSLATIONS` | Languages maps can be made in (with each one's own name), and translations of the fixed English text (legend labels, "Data Sources"...). See "Languages". |
+| `ADMIN_LEVEL_NAMES` | What each country calls its admin levels (Venezuela: State / Estado, Municipality / Municipio, Parish / Parroquia), by language, for the admin boundaries in the legend. |
 | `TEMPLATE_FILE` | Base project each map starts from. |
 | `PRO_DEFAULT_FILES_FOLDER`, `DEFAULT_GEODATABASE`, `DEFAULT_TOOLBOX` | Default geodatabase and toolbox of each new project (the empty placeholders in `GIS/6_Pro_Default_Files`). |
 | `FEATHER_LAYER`, `FEATHER_BACKGROUND` | The feather layer, and the global background polygon its data is made from. |
 | `FEATHER_STEPS`, `FEATHER_STEP_PT`, `FEATHER_STEP_OPACITY` | The feather's fade: how many white fills, how far apart (points), and how opaque each is. |
 | `PREFERRED_SUPPLIER`, `PREFERRED_DATASETS` | Which dataset to use when several match a layer. Anything still unclear is asked. |
-| `COUNTRY_NAME` | Country name on the map. `None` reads it from the admin 0 data, in the event language. |
-| `SOURCE_NAMES` | How data sources missing from the project's `06_source.csv` are written on the map (`naturalearth` → `Natural Earth`). |
+| `COUNTRY_NAME` | Country name on every map. `None` reads it from the admin 0 data, in the map language. |
+| `SOURCE_NAMES` | How data sources are written on the map, by language. English only where the project's `06_source.csv` lacks them (`naturalearth` → `Natural Earth`). |
 | `LOGOS_SUBFOLDER`, `LOGO_PLACEHOLDER_IMAGE`, `LOGO_GAP_MM`, `DONOR_LOGOS` | Donor logos: where they are, the placeholder picture they replace, the space between them, and each donor's logo file or folder. |
 | `FRAME_EXTENTS`, `SCALE_ROUNDING_FRACTION` | The layer each map frame is zoomed to and its scale multiplier; the size of the rounding step. |
 | `SCALE_BAR_NAME`, `SCALE_BAR_MIN_WIDTH`, `SCALE_BAR_TEXT_SIZE_FACTOR`, `SCALE_BAR_UNIT_LABEL` | The scale bar: minimum width (fraction of the page), text size and unit label. |
 | `LEGEND_EXCLUDE`, `LEGEND_HEADINGS`, `LEGEND_COLUMNS_LANDSCAPE`, `LEGEND_COLUMNS_PORTRAIT` | Main map layers left out of the legend; headings shown for some layers; legend columns. |
 | `GROUP_BACKGROUNDS` | Layout groups that share one white background (with its opacity) instead of one per text box. |
-| `LAYERS`, `MAPS` | Every layer that can be used, and the map products made from them. A `LayerSpec` can hide the affected country (`exclude_affected_country`), show only it (`only_affected_country`, a field with the lower-case ISO3 code) or turn labels off (`labels=False`). A map's `layers` list is its drawing order, top first; the feather is on top. |
+| `LAYERS`, `MAPS` | Every layer that can be used, and the map products made from them (each with its map language). A `LayerSpec` can hide the affected country (`exclude_affected_country`), show only it (`only_affected_country`, a field with the lower-case ISO3 code) or turn labels off (`labels=False`). A map's `layers` list is its drawing order, top first; the feather is on top. |
 
-Event details (GLIDE number, time zone, language, contact email, disclaimer,
-donor credit, donors, JPEG resolution) come from the project's
+Event details (GLIDE number, time zone, country language, contact email,
+disclaimer, donor credit and donors in each map language, JPEG resolution) come from the project's
 `event_description.json`, not from the config.
 
 ## Current state
 
-- **MA901** builds cleanly from the test data (about 40 seconds).
+- **MA801** (English) and **MA901** (the same map in Spanish) build cleanly
+  from the test data (about 60 seconds each).
 - The script has only been run in the test copy so far. A run as a
   notebook inside ArcGIS Pro (in the live Venezuela project and the test
   copy) hung while building the first map, which is why it is a script
@@ -317,7 +359,9 @@ donor credit, donors, JPEG resolution) come from the project's
   legend column and group background changes; the other layouts (including
   portrait, with its two-column legend) have not.
 - Venezuela's admin 1 and 2 data only has Spanish names (`ADM1_ES`), so the
-  test answers `ES` to the admin label language question.
+  English map's admin labels are in Spanish (the country language).
+- The Spanish translations in `TRANSLATIONS` and `SOURCE_NAMES` were written
+  by Claude and need checking by a Spanish speaker.
 
 ## Contributors
 

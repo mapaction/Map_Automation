@@ -12,7 +12,7 @@ signed in):
 
 It finds the project it sits in (or use --project FOLDER), asks a few
 questions, and builds the maps. main() at the end runs the steps in turn
-(start_run, find_data, ask_questions, check_before_building,
+(start_run, find_data, set_languages, ask_questions, check_before_building,
 clear_old_outputs, build_maps). Settings (which maps to run, testing mode,
 layers, map definitions) are in map_automation_pro_config.py, next to this
 file. Event details are read from event_description.json at the root of the
@@ -133,6 +133,11 @@ class ProjectPaths:
         return None
 
 
+# Fields of event_description.json written in the map language: as they are
+# for English, with _ES, _FR ... added for other languages.
+LANGUAGE_FIELDS = ("default_disclaimer_text", "default_donor_credits", "donors")
+
+
 @dataclass(frozen=True)
 class Event:
     """The fields of event_description.json that the maps use."""
@@ -140,34 +145,112 @@ class Event:
     iso3: str          # lower case, as used in data file names
     glide: str
     time_zone: str
-    language: str      # upper case, as used in field names (ADM1_EN)
-    producer: str
-    disclaimer: str
-    donor_credits: str
+    language: str      # country language (language_iso2), upper case as in field names (ADM1_EN)
     jpeg_dpi: int
-    donors: tuple      # donor names, for their logos
+    data: dict         # the whole file, for the fields in each map language
 
     @classmethod
     def from_json(cls, path):
         data = json.loads(path.read_text(encoding="utf-8"))
-        url = re.sub(r"^https?://", "", data.get("default_source_organisation_url", "")).rstrip("/")
-        producer_lines = [
-            "Produced by " + data.get("default_source_organisation", "MapAction"),
-            url,
-            data.get("deployment_primary_email", ""),
-        ]
         return cls(
             operation_id=data.get("operation_id", ""),
             iso3=data["affected_country_iso3"].lower(),
             glide=data.get("glide_number", ""),
             time_zone=data.get("time_zone", ""),
-            language=data.get("language_iso2", "en").upper(),
-            producer="\n".join(line for line in producer_lines if line),
-            disclaimer=data.get("default_disclaimer_text", ""),
-            donor_credits=data.get("default_donor_credits", ""),
+            language=(data.get("language_iso2") or "").strip().upper(),
             jpeg_dpi=int(data.get("default_jpeg_res_dpi") or 300),
-            donors=tuple(d.strip() for d in data.get("donors") or [] if d and d.strip()),
+            data=data,
         )
+
+    @staticmethod
+    def field_name(field, language):
+        return field if language == "EN" else f"{field}_{language}"
+
+    def missing_fields(self, language):
+        """Fields this language needs that event_description.json lacks."""
+        return [self.field_name(f, language) for f in LANGUAGE_FIELDS
+                if self.field_name(f, language) not in self.data]
+
+    def disclaimer(self, language):
+        return self.data.get(self.field_name("default_disclaimer_text", language)) or ""
+
+    def donor_credits(self, language):
+        return self.data.get(self.field_name("default_donor_credits", language)) or ""
+
+    def donors(self, language):
+        """Donor names, for their logos."""
+        names = self.data.get(self.field_name("donors", language)) or []
+        return tuple(d.strip() for d in names if d and d.strip())
+
+    def producer(self, language):
+        """The off-page map_producer text: 'Produced by MapAction', web
+        address and email, one per line."""
+        url = re.sub(r"^https?://", "", self.data.get("default_source_organisation_url", "")).rstrip("/")
+        lines = [
+            translate("Produced by", language) + " "
+            + self.data.get("default_source_organisation", "MapAction"),
+            url,
+            self.data.get("deployment_primary_email", ""),
+        ]
+        return "\n".join(line for line in lines if line)
+
+
+# =============================================================================
+# Languages
+# =============================================================================
+
+def translate(text, language, missing=None):
+    """Text in the map language, from TRANSLATIONS in the config. English
+    text with no translation is returned as it is (and added to `missing`,
+    a set, if given). Numbers ('5035') are left alone."""
+    if language == "EN" or not text or not text.strip():
+        return text
+    translated = cfg.TRANSLATIONS.get(language, {}).get(text.strip())
+    if translated is not None:
+        return translated
+    if missing is not None and re.search(r"[A-Za-z]", text):
+        missing.add(text.strip())
+    return text
+
+
+def translate_phrases(text, language):
+    """Replace the TRANSLATIONS phrases found in a longer text (e.g. 'Map
+    created by' in 'Map created by MapAction (date)'), longest first."""
+    phrases = cfg.TRANSLATIONS.get(language, {}) if language != "EN" else {}
+    for phrase in sorted(phrases, key=len, reverse=True):
+        text = re.sub(rf"(?<!\w){re.escape(phrase)}(?!\w)", lambda _: phrases[phrase], text)
+    return text
+
+
+def map_language(map_spec):
+    """The map language: the MapSpec's, else English."""
+    return (map_spec.language or "EN").strip().upper()
+
+
+ADMIN_LINE_LAYER = re.compile(r"^admn_ad([1-9])_ln_")
+
+
+def admin_level_name(level, language, event):
+    """Legend label for a country's admin level boundary (ADMIN_LEVEL_NAMES):
+    on English maps 'State (Estado)' (English, then the country language),
+    otherwise the country language's name ('Estado'). None if not listed."""
+    names = cfg.ADMIN_LEVEL_NAMES.get(event.iso3, {}).get(str(level), {})
+    local = names.get(event.language)
+    if language == "EN":
+        english = names.get("EN")
+        if english and local and local != english:
+            return f"{english} ({local})"
+        return english or local
+    return local or names.get(language)
+
+
+@dataclass(frozen=True)
+class MapLanguage:
+    """A map's language and what follows from it."""
+    code: str             # e.g. "ES"
+    label_fields: dict    # admin level ("0", "1", "2") -> name field, e.g. {"1": "ADM1_ES"}
+    country: str          # country name shown on the map
+    level_names: dict     # admin boundary layer name -> legend label, e.g. "State (Estado)"
 
 
 # =============================================================================
@@ -313,32 +396,6 @@ def choose_layout(paths, hint):
     for number, pagx in enumerate(layouts, 1):
         print(f"  {number}: {describe_layout(pagx)}")
     return layouts[choose_number(f"Choose 1-{len(layouts)}: ", 1, len(layouts), "LAYOUT") - 1]
-
-
-ADMIN_NAME_FIELD = re.compile(r"^ADM([12])_([A-Z]{2})$")
-
-
-def choose_admin_language(resolved, default="EN"):
-    """Language part of the admin 1 and 2 name fields used in labels (EN for
-    ADM1_EN, ES for ADM1_ES...). Lists the fields found in the data."""
-    if cfg.ADMIN_LABEL_LANGUAGE:
-        return cfg.ADMIN_LABEL_LANGUAGE.strip().upper()
-
-    found = set()
-    for spec, dataset in resolved.items():
-        if re.match(r"admn_ad[12]_py", spec.layer) and dataset.suffix.lower() == ".shp":
-            for field in arcpy.ListFields(str(dataset)):
-                if ADMIN_NAME_FIELD.match(field.name.upper()):
-                    found.add(field.name.upper())
-
-    print("\nAdmin 1 and 2 label language: the xx in the ADM1_xx / ADM2_xx name fields.")
-    print(f"  Name fields in the data: {', '.join(sorted(found)) or 'none found'}")
-    while True:
-        answer = ask(f"Language code [{default}]: ", "ADMIN_LABEL_LANGUAGE").upper()
-        answer = re.sub(r"^ADM[12]_", "", answer) or default
-        if re.fullmatch(r"[A-Z]{2}", answer):
-            return answer
-        print("  Please enter a two-letter code such as EN or ES (or ADM1_ES).")
 
 
 # =============================================================================
@@ -511,15 +568,26 @@ def source_lookup(paths):
         return {}
 
 
-def source_display_names(sources, paths):
-    """Marginalia names for data sources ('ourairports' -> 'Our Airports'):
-    from the project's 06_source.csv, else SOURCE_NAMES in the config."""
-    names = {**cfg.SOURCE_NAMES, **source_lookup(paths)}
-    missing = sorted(s for s in sources if s not in names)
+def source_display_names(sources, language, paths):
+    """Marginalia names for data sources ('ourairports' -> 'Our Airports'),
+    in the map language. English: from the project's 06_source.csv, else
+    SOURCE_NAMES in the config. Other languages: from SOURCE_NAMES, else in
+    English."""
+    csv_names = source_lookup(paths)
+    names, missing = [], []
+    for source in sources:
+        configured = cfg.SOURCE_NAMES.get(source, {})
+        english = csv_names.get(source) or configured.get("EN")
+        name = english if language == "EN" else configured.get(language)
+        if not name:
+            missing.append(source)
+            name = english or source
+        names.append(name)
     if missing:
-        print(f"  * no name for these data sources in 06_source.csv or SOURCE_NAMES: "
-              f"{', '.join(missing)} (shown as they are)")
-    return sorted(names.get(s, s) for s in sources)
+        where = "06_source.csv or SOURCE_NAMES" if language == "EN" else f"SOURCE_NAMES ({language})"
+        print(f"  * no name for these data sources in {where}: {', '.join(sorted(missing))} "
+              f"(shown {'as they are' if language == 'EN' else 'in English, or as they are'})")
+    return sorted(names, key=str.lower)
 
 
 # =============================================================================
@@ -535,6 +603,9 @@ def validate_config():
     all_layers = set().union(*layers_by_frame.values())
 
     for map_spec in cfg.MAPS:
+        if map_spec.language and map_spec.language.strip().upper() not in cfg.LANGUAGE_NAMES:
+            problems.append(f"{map_spec.code}: language '{map_spec.language}' is not in LANGUAGE_NAMES "
+                            f"({', '.join(cfg.LANGUAGE_NAMES)})")
         for name in map_spec.layers:
             if name.lower().endswith((".lyrx", ".lyr")):
                 problems.append(f"{map_spec.code}: '{name}' must not include the file extension")
@@ -558,32 +629,38 @@ def check_layer_files(specs, paths):
     return [f"layer file missing: {paths.layer_files / (name + cfg.LAYER_FILE_EXT)}" for name in missing]
 
 
-def check_label_fields(resolved, event, admin_language):
-    """Admin polygons must have a name field in the label language: ADM0_xx
-    in the event's, ADM1_xx / ADM2_xx in the chosen admin label language.
-    Boundary lines are not labelled, so are skipped."""
-    warnings = []
-    checked = set()
+def admin_label_fields(map_spec, resolved, language, event):
+    """{admin level: name field} for a map's labels and country name: ADMn_xx
+    in the map language where the admin polygons have it, else in the
+    country language. Returns (fields, problems): a problem for each level
+    with neither. Boundary lines are not labelled, so are skipped."""
+    fields, problems = {}, []
+    by_level = {}
     for spec, dataset in resolved.items():
-        match = re.search(r"admn_ad([012])_py_", spec.layer)
-        if not match or dataset.suffix.lower() != ".shp" or dataset in checked:
-            continue
-        checked.add(dataset)
-        level = match.group(1)
-        field = f"ADM{level}_{event.language if level == '0' else admin_language}"
-        fields = [f.name.upper() for f in arcpy.ListFields(str(dataset))]
-        if field not in fields:
-            warnings.append(f"{dataset.name}: no '{field}' field, so labels using admin names keep "
-                            f"their current language (has: {', '.join(fields)})")
-    return warnings
+        match = re.match(r"admn_ad([012])_py_", spec.layer)
+        if match and spec.layer in map_spec.layers and dataset.suffix.lower() == ".shp":
+            by_level.setdefault(match.group(1), set()).add(dataset)
+    for level, datasets in sorted(by_level.items()):
+        present = set.intersection(*({f.name.upper() for f in arcpy.ListFields(str(d))}
+                                     for d in datasets))
+        wanted = [f"ADM{level}_{code}" for code in dict.fromkeys((language, event.language)) if code]
+        field = next((f for f in wanted if f in present), None)
+        if field:
+            fields[level] = field
+        else:
+            names = ", ".join(sorted(d.name for d in datasets))
+            problems.append(f"{map_spec.code} (map language {language}): {names} has no "
+                            f"{' or '.join(wanted)} field to label admin {level} names with "
+                            f"(has: {', '.join(sorted(present))})")
+    return fields, problems
 
 
-def country_name(admin0, event):
-    """Country name for the map: from the config, else from the admin 0 data."""
+def country_name(admin0, field, event):
+    """Country name for the map: from the config, else from the admin 0
+    data's name field in the map language (ADM0_xx)."""
     if cfg.COUNTRY_NAME:
         return cfg.COUNTRY_NAME
-    field = f"ADM0_{event.language}"
-    if admin0 is not None:
+    if admin0 is not None and field:
         try:
             with arcpy.da.SearchCursor(str(admin0), [field]) as cursor:
                 for (value,) in cursor:
@@ -591,9 +668,45 @@ def country_name(admin0, event):
                         return value.strip()
         except RuntimeError:
             pass
-    print(f"  * could not read the country name ({field}); using '{event.iso3.upper()}'."
-          " Set COUNTRY_NAME in the config to override.")
+    print(f"  * could not read the country name ({field or 'no ADM0 name field'}); using "
+          f"'{event.iso3.upper()}'. Set COUNTRY_NAME in the config to override.")
     return event.iso3.upper()
+
+
+def lyrx_legend_labels(layer_file):
+    """The symbol labels a layer file shows in a legend (simple renderer
+    label, unique value and class break labels), read from the .lyrx JSON."""
+    try:
+        definition = json.loads(layer_file.read_text(encoding="utf-8-sig"))["layerDefinitions"][0]
+    except (OSError, ValueError, KeyError, IndexError):
+        return []
+    renderer = definition.get("renderer") or {}
+    labels = [renderer.get("label")]
+    labels += [c.get("label") for g in renderer.get("groups") or [] for c in g.get("classes") or []]
+    labels += [b.get("label") for b in renderer.get("breaks") or []]
+    return [label for label in labels if label]
+
+
+def legend_layers(map_spec):
+    """The map's layers that the legend lists."""
+    main_layers = {s.layer for s in cfg.LAYERS if s.frame == MAIN}
+    return [n for n in map_spec.layers if n in main_layers and n not in cfg.LEGEND_EXCLUDE]
+
+
+def untranslated_text(map_spec, language, paths):
+    """English legend labels and headings of a map with no translation in
+    TRANSLATIONS for its language (a MapLanguage). Admin boundaries named
+    from ADMIN_LEVEL_NAMES are skipped."""
+    missing = set()
+    for name in legend_layers(map_spec):
+        if name not in language.level_names:
+            for label in lyrx_legend_labels(paths.layer_files / (name + cfg.LAYER_FILE_EXT)):
+                translate(label, language.code, missing)
+        if name in cfg.LEGEND_HEADINGS:
+            translate(cfg.LEGEND_HEADINGS[name], language.code, missing)
+    for phrase in ("Produced by",):
+        translate(phrase, language.code, missing)
+    return sorted(missing)
 
 
 # =============================================================================
@@ -652,20 +765,19 @@ def point_layer_at(layer, dataset):
         print(f"  * could not link {layer.name} to {dataset.name}: {error}")
 
 
-def set_label_language(layer, language, admin_language):
-    """Rewrite ADMn_xx field names in a layer's label expressions: ADM0_xx to
-    the event language, ADM1_xx and ADM2_xx to the chosen admin label
-    language. Works for VBScript ([ADM1_EN]), Python (!ADM1_EN!) and Arcade
-    ($feature.ADM1_EN) expressions. A field is only switched if the data has
-    it."""
+def set_label_language(layer, label_fields):
+    """Rewrite ADMn_xx field names in a layer's label expressions to the
+    map's (label_fields: {"1": "ADM1_ES", ...}, see admin_label_fields).
+    Works for VBScript ([ADM1_EN]), Python (!ADM1_EN!) and Arcade
+    ($feature.ADM1_EN) expressions. A field is only switched if the layer's
+    data has it."""
     if not (layer.supports("ISFEATURELAYER") and layer.isFeatureLayer):
         return
     fields = {f.name.upper() for f in arcpy.ListFields(layer)}
     pattern = re.compile(r"\bADM([012])_[A-Za-z]{2}\b", re.IGNORECASE)
 
     def switch(match):
-        level = match.group(1)
-        wanted = f"ADM{level}_{language if level == '0' else admin_language}"
+        wanted = label_fields.get(match.group(1))
         return wanted if wanted in fields else match.group(0)
 
     for label_class in layer.listLabelClasses():
@@ -730,9 +842,11 @@ def all_elements(elements):
             yield from all_elements(element.elements)
 
 
-def fill_legend(layout, main_map):
+def fill_legend(layout, main_map, language):
     """List the Main map's layers in the layout's legend, in drawing order,
-    except those in LEGEND_EXCLUDE."""
+    except those in LEGEND_EXCLUDE, with their labels in the map language
+    (a MapLanguage). Admin boundaries are labelled with the country's name
+    for the level (ADMIN_LEVEL_NAMES)."""
     legends = layout.listElements("LEGEND_ELEMENT")
     if not legends:
         print("  * this layout has no legend")
@@ -743,9 +857,49 @@ def fill_legend(layout, main_map):
         legend.removeItem(item)
     for layer in main_map.listLayers():
         if layer.name not in cfg.LEGEND_EXCLUDE and not layer.isGroupLayer:
+            if layer.name in language.level_names:
+                set_symbol_label(layer, language.level_names[layer.name])
+            else:
+                translate_symbol_labels(layer, language.code)
             legend.addItem(layer, "BOTTOM")
             if layer.name in cfg.LEGEND_HEADINGS:
-                set_legend_heading(layer, cfg.LEGEND_HEADINGS[layer.name])
+                set_legend_heading(layer, translate(cfg.LEGEND_HEADINGS[layer.name], language.code))
+
+
+def set_symbol_label(layer, text):
+    """Set the label a layer's symbol shows in the legend (every class's, if
+    it has several)."""
+    cim = layer.getDefinition("V3")
+    renderer = getattr(cim, "renderer", None)
+    if renderer is None:
+        return
+    if hasattr(renderer, "label"):
+        renderer.label = text
+    for group in getattr(renderer, "groups", None) or []:
+        for value_class in group.classes or []:
+            value_class.label = text
+    layer.setDefinition(cim)
+
+
+def translate_symbol_labels(layer, language):
+    """Put a layer's symbol labels (what the legend shows) in the map
+    language, from TRANSLATIONS. Labels with no translation stay as they are."""
+    if language == "EN":
+        return
+    cim = layer.getDefinition("V3")
+    renderer = getattr(cim, "renderer", None)  # rasters have a colorizer instead (numbers)
+    if renderer is None:
+        return
+    if getattr(renderer, "label", None):
+        renderer.label = translate(renderer.label, language)
+    for group in getattr(renderer, "groups", None) or []:
+        if getattr(group, "heading", None):
+            group.heading = translate(group.heading, language)
+        for value_class in group.classes or []:
+            value_class.label = translate(value_class.label, language)
+    for class_break in getattr(renderer, "breaks", None) or []:
+        class_break.label = translate(class_break.label, language)
+    layer.setDefinition(cim)
 
 
 def set_legend_heading(layer, text):
@@ -826,31 +980,39 @@ def scale_text(layout):
     return text
 
 
-def update_text(layout, map_spec, version, event, country, sources, main_projection, map_name, paths):
-    """Fill in the layout's text elements. map_name is the project's file
+def update_text(layout, map_spec, version, event, language, sources, main_projection, map_name, paths):
+    """Fill in the layout's text elements, in the map language (a
+    MapLanguage). The layout's own fixed text on the page (e.g. 'Data
+    Sources') is translated from TRANSLATIONS. map_name is the project's file
     name without the extension, e.g. MA901-v01-country-overview-..."""
+    code = language.code
     texts = {
         "title": map_spec.title,
         "summary": map_spec.summary,
         "map_name": map_name,
         "scale": scale_text(layout),
         "map_no": f"{map_spec.code} {version}",
-        "country": country,
+        "country": language.country,
         "glide_no": event.glide,
         "time_zone": event.time_zone,
         "create_date_time": time.strftime("%d %b %Y / %H:%M"),
-        "data_sources": ", ".join(source_display_names(sources, paths)),
-        "map_producer": event.producer,
-        "disclaimer": event.disclaimer,
-        "donor_credit": event.donor_credits,
+        "data_sources": ", ".join(source_display_names(sources, code, paths)),
+        "map_producer": event.producer(code),
+        "disclaimer": event.disclaimer(code),
+        "donor_credit": event.donor_credits(code),
         "spatial_reference": pretty_name(main_projection),
+        "language": cfg.LANGUAGE_NAMES[code],
     }
     for element in layout.listElements("TEXT_ELEMENT"):
+        was_off_page = element_right_edge(element) <= 0
         if texts.get(element.name):
-            was_off_page = element_right_edge(element) <= 0
             element.text = texts[element.name]
             if was_off_page:
                 keep_off_page(element)
+        elif code != "EN" and on_page(element, layout):
+            translated = translate_phrases(element.text, code)
+            if translated != element.text:
+                element.text = translated
 
 
 def anchor_fraction(element):
@@ -862,6 +1024,13 @@ def anchor_fraction(element):
 
 def element_right_edge(element):
     return element.elementPositionX + (1 - anchor_fraction(element)) * element.elementWidth
+
+
+def on_page(element, layout):
+    """Whether an element is (at least partly) on the page, left to right.
+    Off-page elements, on either side, are spares or metadata."""
+    left = element.elementPositionX - anchor_fraction(element) * element.elementWidth
+    return element_right_edge(element) > 0 and left < layout.pageWidth
 
 
 def keep_off_page(element, margin_mm=2):
@@ -883,9 +1052,9 @@ LOGO_PICTURE_RANK = {".png": 0, ".jpg": 1, ".jpeg": 1, ".gif": 2, ".bmp": 3, ".t
 
 def name_key(text):
     """Donor or folder name for matching: lower case, letters and digits
-    only, without a leading 'the' ('the German Federal Foreign Office' ->
-    'germanfederalforeignoffice')."""
-    text = re.sub(r"^the\s+", "", text.strip(), flags=re.IGNORECASE)
+    only, without a leading article ('the German Federal Foreign Office' ->
+    'germanfederalforeignoffice', 'los Estados Unidos' -> 'estadosunidos')."""
+    text = re.sub(r"^(?:(?:the|el|la|los|las|le|les)\s+|l')", "", text.strip(), flags=re.IGNORECASE)
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
@@ -970,16 +1139,17 @@ def place_logos(aprx, container, box, anchor, logos, gap):
         x += width + gap
 
 
-def add_donor_logos(aprx, layout, event, paths):
+def add_donor_logos(aprx, layout, donors, paths):
     """Replace the layout's donor logo placeholder with the logos of the
-    donors in event_description.json. With no donors, the placeholder is
-    removed; if a donor's logo can't be found, it is left as a reminder."""
+    donors (from event_description.json, in the map language). With no
+    donors, the placeholder is removed; if a donor's logo can't be found, it
+    is left as a reminder."""
     placeholders = logo_placeholders(layout)
     if not placeholders:
-        if event.donors:
+        if donors:
             print("  * this layout has no donor logo placeholder, so no donor logos")
         return
-    logos = [(donor, donor_logo(donor, paths)) for donor in event.donors]
+    logos = [(donor, donor_logo(donor, paths)) for donor in donors]
     missing = [donor for donor, picture in logos if picture is None]
     if missing:
         print(f"  * no logo found for {', '.join(missing)}: the donor logo placeholder is left "
@@ -1007,8 +1177,6 @@ class RunChoices:
     layout: Path            # .pagx file
     main_projection: object  # arcpy.SpatialReference
     location_projection: object
-    country: str
-    admin_language: str      # upper case, for ADM1_xx / ADM2_xx label fields
 
 
 def next_version(paths, map_code):
@@ -1080,7 +1248,7 @@ def add_map_layers(aprx, map_spec, resolved, paths):
     return sources
 
 
-def finish_maps(aprx, map_spec, resolved, event, choices):
+def finish_maps(aprx, map_spec, resolved, event, choices, language):
     """Projections, label language and country filters. Run on a freshly
     reopened project: label classes only see the new data's fields after a
     save and reopen."""
@@ -1095,7 +1263,7 @@ def finish_maps(aprx, map_spec, resolved, event, choices):
         for map_obj in aprx.listMaps(spec.frame):
             for layer in map_obj.listLayers(spec.layer):
                 try:
-                    set_label_language(layer, event.language, choices.admin_language)
+                    set_label_language(layer, language.label_fields)
                 except Exception as error:
                     print(f"  * could not set label language on {layer.name}: {error}")
                 if layer.supports("DEFINITIONQUERY"):
@@ -1394,8 +1562,8 @@ def fit_scale_bar(layout):
         print(f"  * could not fit the scale bar: {error}")
 
 
-def build_map(map_spec, resolved, event, choices, paths):
-    print(f"\n--- {map_spec.code}: {map_spec.title}")
+def build_map(map_spec, resolved, event, choices, language, paths):
+    print(f"\n--- {map_spec.code}: {map_spec.title} ({cfg.LANGUAGE_NAMES[language.code]})")
     version = next_version(paths, map_spec.code)
     base_name = f"{map_spec.code}-{version}-{map_spec.output_name}"
     project_file = paths.map_projects / map_spec.code / f"{base_name}.aprx"
@@ -1415,16 +1583,16 @@ def build_map(map_spec, resolved, event, choices, paths):
     # 2. Reopen, then finish the maps, zoom, legend, styling, text, export.
     progress("setting projections, labels and filters")
     aprx = arcpy.mp.ArcGISProject(str(project_file))
-    finish_maps(aprx, map_spec, resolved, event, choices)
+    finish_maps(aprx, map_spec, resolved, event, choices, language)
     layout = aprx.listLayouts()[0]
     zoom_frames(aprx, layout)
     fit_scale_bar(layout)
     progress("filling in the legend, styling and text")
-    fill_legend(layout, aprx.listMaps(MAIN)[0])
+    fill_legend(layout, aprx.listMaps(MAIN)[0], language)
     style_layout(layout)
-    update_text(layout, map_spec, version, event, choices.country, sources, choices.main_projection,
+    update_text(layout, map_spec, version, event, language, sources, choices.main_projection,
                 base_name, paths)
-    add_donor_logos(aprx, layout, event, paths)
+    add_donor_logos(aprx, layout, event.donors(language.code), paths)
     save_with_retry(aprx)
     progress("exporting the JPEG")
     layout.exportToJPEG(str(jpeg_file), resolution=event.jpeg_dpi)
@@ -1474,7 +1642,8 @@ def start_run(project_folder=None):
     paths = ProjectPaths.from_root(root)
     event = Event.from_json(root / "event_description.json")
     print(f"Map automation for {event.operation_id} ({root})")
-    print(f"Language {event.language}, GLIDE {event.glide}, test mode {'ON' if cfg.TEST_MODE else 'off'}")
+    print(f"Country language {event.language or '(none)'}, GLIDE {event.glide}, "
+          f"test mode {'ON' if cfg.TEST_MODE else 'off'}")
 
     problems = validate_config()
     if problems:
@@ -1488,10 +1657,59 @@ def start_run(project_folder=None):
         raise SystemExit(f"Template not found: {template}")
 
     maps = [m for m in cfg.MAPS if cfg.MAPS_TO_RUN is None or m.code in cfg.MAPS_TO_RUN]
+    check_languages(maps, event)
     used_names = {name for m in maps for name in m.layers}
     specs = [s for s in cfg.LAYERS if s.layer in used_names]
-    print(f"Maps to build: {', '.join(m.code for m in maps)}")
+    print("Maps to build: " + ", ".join(f"{m.code} ({map_language(m)})" for m in maps))
     return Run(paths, event, template, maps, specs, time.time())
+
+
+def check_languages(maps, event):
+    """Stop if event_description.json lacks the disclaimer, donor credit or
+    donors in a map's language."""
+    problems, missing = [], {}
+    for map_spec in maps:  # map languages are checked against LANGUAGE_NAMES by validate_config
+        for field in event.missing_fields(map_language(map_spec)):
+            missing.setdefault(field, []).append(map_spec.code)
+    if missing:
+        problems.append("event_description.json is missing these fields, written in the map "
+                        "language. Add them (next to the English ones, which have no _XX ending):\n"
+                        + "\n".join(f"      {field}  (for {', '.join(codes)})"
+                                    for field, codes in missing.items()))
+    if problems:
+        print("\nLanguage problems:")
+        for problem in problems:
+            print("  -", problem)
+        raise SystemExit("Fix these and run again.")
+
+
+def set_languages(run, resolved):
+    """Each map's language, its admin name fields and country name. Stops if
+    the admin data has a name field in neither the map nor the country
+    language. Returns {map code: MapLanguage}."""
+    languages, problems = {}, []
+    admin0 = admin0_dataset(resolved)
+    for map_spec in run.maps:
+        code = map_language(map_spec)
+        fields, map_problems = admin_label_fields(map_spec, resolved, code, run.event)
+        problems += map_problems
+        if not map_problems:
+            country = country_name(admin0, fields.get("0") or f"ADM0_{code}", run.event)
+            level_names = {}
+            for name in map_spec.layers:
+                match = ADMIN_LINE_LAYER.match(name)
+                label = match and admin_level_name(match.group(1), code, run.event)
+                if label:
+                    level_names[name] = label
+            languages[map_spec.code] = MapLanguage(code, fields, country, level_names)
+            used = ", ".join(fields.values()) or "no admin names"
+            print(f"  {map_spec.code}: {cfg.LANGUAGE_NAMES[code]}; country '{country}'; labels from {used}")
+    if problems:
+        print("\nLabel field problems:")
+        for problem in problems:
+            print("  -", problem)
+        raise SystemExit("Choose other admin data, or change the map's language, and run again.")
+    return languages
 
 
 def find_data(run):
@@ -1510,8 +1728,8 @@ def find_data(run):
 
 
 def ask_questions(run, resolved):
-    """Ask the projections, layout and admin label language (unless set in
-    the config). Returns the RunChoices used for every map."""
+    """Ask the projections and layout (unless set in the config). Returns
+    the RunChoices used for every map."""
     scramble_url = run.paths.data_scramble_sheet_url()
     main_projection = projection_setting(cfg.MAIN_MAP_PROJECTION, MAIN, "MAIN_MAP_PROJECTION", scramble_url)
     location_projection = projection_setting(cfg.LOCATION_MAP_PROJECTION, LOCATION,
@@ -1519,33 +1737,44 @@ def ask_questions(run, resolved):
     admin0 = admin0_dataset(resolved)
     hint = country_shape_hint(admin0, main_projection) if admin0 else ""
     layout = choose_layout(run.paths, hint)
-    admin_language = choose_admin_language(resolved)
-    choices = RunChoices(run.template, layout, main_projection, location_projection,
-                         country_name(admin0, run.event), admin_language)
+    choices = RunChoices(run.template, layout, main_projection, location_projection)
 
     print(f"\nMain map:     {pretty_name(main_projection)}")
     print(f"Location map: {pretty_name(location_projection)}")
     print(f"Layout:       {layout.stem}")
-    print(f"Country:      {choices.country}")
-    print(f"Admin labels: ADM1_{admin_language} / ADM2_{admin_language}")
     return choices
 
 
-def check_before_building(run, resolved, choices):
-    """Print warnings about missing layer files, label fields, default files
-    and data. The maps are still built."""
+def check_before_building(run, resolved, languages):
+    """Print warnings about missing layer files, translations, default files,
+    data and donor logos. The maps are still built."""
     paths = run.paths
-    warnings = (check_layer_files(run.specs, paths)
-                + check_label_fields(resolved, run.event, choices.admin_language))
+    warnings = check_layer_files(run.specs, paths)
+    for map_spec in run.maps:
+        language = languages[map_spec.code]
+        missing = untranslated_text(map_spec, language, paths)
+        if missing:
+            warnings.append(f"{map_spec.code}: no {language.code} translation in TRANSLATIONS for "
+                            f"{', '.join(repr(m) for m in missing)}, so these stay in English")
+        unnamed = [n for n in legend_layers(map_spec)
+                   if ADMIN_LINE_LAYER.match(n) and n not in language.level_names]
+        if unnamed:
+            warnings.append(f"{map_spec.code}: no admin level names in ADMIN_LEVEL_NAMES for "
+                            f"'{run.event.iso3}' ({', '.join(unnamed)}), so the legend keeps the "
+                            "layer files' labels")
     warnings += [f"{path} not found, so ArcGIS Pro will ask for it when a new project is opened"
                  for path in (paths.default_geodatabase(), paths.default_toolbox()) if not path.exists()]
     warnings += [f"no data found for '{s.layer}' ({s.frame}): {s.prefix} {s.pattern} in {s.folder}"
                  for s in run.specs if s not in resolved]
-    warnings += [f"no logo found for the donor '{donor}' in {paths.logos} (add one there, or to "
-                 "DONOR_LOGOS in the config), so the donor logo placeholder stays on the map"
-                 for donor in run.event.donors if donor_logo(donor, paths) is None]
-    if not run.event.donors:
-        warnings.append("no donors listed in event_description.json, so the maps get no donor logo")
+    for code in dict.fromkeys(language.code for language in languages.values()):
+        field = Event.field_name("donors", code)
+        donors = run.event.donors(code)
+        warnings += [f"no logo found for the donor '{donor}' ({field}) in {paths.logos} (add one "
+                     "there, or to DONOR_LOGOS in the config), so the donor logo placeholder stays "
+                     "on the map" for donor in donors if donor_logo(donor, paths) is None]
+        if not donors:
+            warnings.append(f"no donors listed in {field} in event_description.json, so the "
+                            f"{code} maps get no donor logo")
     if not warnings:
         print("No problems found.")
         return
@@ -1563,11 +1792,11 @@ def clear_old_outputs(run):
     clear_outputs(run.paths)
 
 
-def build_maps(run, resolved, choices):
+def build_maps(run, resolved, choices, languages):
     """Build, export and tidy every map of the run."""
     for map_spec in run.maps:
         map_resolved = {s: d for s, d in resolved.items() if s.layer in map_spec.layers}
-        build_map(map_spec, map_resolved, run.event, choices, run.paths)
+        build_map(map_spec, map_resolved, run.event, choices, languages[map_spec.code], run.paths)
     print(f"\nDone: {len(run.maps)} map(s) in {time.time() - run.started:.0f}s")
 
 
@@ -1580,12 +1809,14 @@ def main():
     run = start_run(args.project)
     print()
     resolved = find_data(run)
+    print("\nMap languages")
+    languages = set_languages(run, resolved)
     choices = ask_questions(run, resolved)
     print()
-    check_before_building(run, resolved, choices)
+    check_before_building(run, resolved, languages)
     print()
     clear_old_outputs(run)
-    build_maps(run, resolved, choices)
+    build_maps(run, resolved, choices, languages)
 
 
 if __name__ == "__main__":

@@ -97,14 +97,14 @@ the folder is unzipped there and the symlinks are made by hand.
 
 ## Running and testing
 
-The questions (projections, layout, admin label language) are answered on
-stdin. For the standard test, pipe in the answers (UTM 19N, location map =
-same, layout 3 = `landscape_a3_marginalia_inside`, admin labels from
-`ADM1_ES` / `ADM2_ES`):
+The questions (projections, layout) are answered on stdin. For the
+standard test, pipe in the answers (UTM 19N, location map = same, layout 3 =
+`landscape_a3_marginalia_inside`); it builds MA801 (English) and MA901
+(Spanish):
 
 ```
 Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
-"2", "19N", "0", "3", "ES" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py
+"2", "19N", "0", "3" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py
 ```
 
 - PowerShell piping adds a BOM; `ask()` strips it. Piping from Git Bash into
@@ -115,7 +115,7 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   symlink inside the example project, not the repo root's file.
 - arcpy needs ArcGIS Pro signed in. "The Product License has not been
   initialized" means the user must sign in to Pro; ask them.
-- MA901 takes about 35 seconds. `TEST_MODE` deletes MA* outputs first, so each
+- Each map takes about 60 seconds. `TEST_MODE` deletes MA* outputs first, so each
   run gives `v01`. View the JPEG in
   `GIS/3_Mapping/34_Map_Products_MapAction/MA901/v01/` to check the result.
 - To inspect a built `.aprx` (broken links, definition queries, labels,
@@ -131,13 +131,28 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   `event_description.json`, which is skipped.)
 - **Folders:** from `cmf_description.json`, plus the `3121_arcpro` /
   `321_arcpro` subfolders from the config.
-- **Event details:** from `event_description.json`; `language_iso2` is
-  upper-cased for `ADM0_EN`-style fields. The country name comes from the
-  admin 0 data's `ADM0_<LANG>` field unless `COUNTRY_NAME` is set.
-- **Order of a run:** check the config; resolve the datasets (which may ask
-  questions) and make the feather; ask the projections, the layout (the
-  question shows the country's width/height ratio in the Main map projection)
-  and the admin label language; clear the old outputs in test mode (stops
+- **Event details:** from `event_description.json`; `language_iso2` (the
+  **country language**) is upper-cased for `ADM0_EN`-style fields.
+- **Languages** (README "Languages"): each `MapSpec.language` is the **map
+  language** (None: English). It sets the marginalia: title and
+  summary (written in the `MapSpec`), disclaimer, donor credit and donors
+  (`event_description.json` fields, unsuffixed for EN, `_ES` etc. otherwise;
+  `check_languages` stops the run if one is missing), legend labels, legend
+  headings, "Produced by" and on-page fixed layout text (`TRANSLATIONS`,
+  phrases replaced; off-page elements on either side are left alone), data
+  sources (`SOURCE_NAMES[source][lang]`; EN None means "from
+  06_source.csv"), and the off-page `language` element (`LANGUAGE_NAMES`).
+  Admin boundary lines (`admn_adN_ln_*`) in the legend get the country's
+  level name from `ADMIN_LEVEL_NAMES[iso3][level]`: "State (Estado)" on
+  English maps, the country language's name ("Estado") on others.
+  Admin name fields per level: map language, else country language, else
+  stop (`admin_label_fields`); the country name uses the level 0 field
+  unless `COUNTRY_NAME` is set.
+- **Order of a run:** check the config and the event's language fields;
+  resolve the datasets (which may ask questions) and make the feather; set
+  each map's language and admin name fields (`set_languages`); ask the
+  projections and the layout (the question shows the country's width/height
+  ratio in the Main map projection); clear the old outputs in test mode (stops
   with a message if a file is open in Pro); then build each map. Each of
   these is one run-step function, called in turn by `main()`. Each map
   prints a `progress()` line before each stage, flushed at once, so a stall
@@ -155,9 +170,9 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
      brings its own "Main map" and "Location map".
   3. Add the layers and link them to the data. Save and reopen (label classes
      only see the new data's fields after a reopen).
-  4. Set the projections, label language (`ADM0_xx` from the event
-     language, `ADM1_xx`/`ADM2_xx` from the admin label question; a field is
-     only switched if the data has it), definition queries
+  4. Set the projections, label language (`ADMn_xx` from the map's
+     `MapLanguage.label_fields`; a field is only switched if the data has
+     it), definition queries
      (`exclude_affected_country` on `ISO3CD`, `only_affected_country` on a
      lower-case ISO3 field) and `labels=False`.
   5. `zoom_frames`: fit each frame to its `FRAME_EXTENTS` layer, multiply,
@@ -167,7 +182,7 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
      wide, `AdjustFrame`, anchor position restored (keeps the layout's
      alignment), text x `SCALE_BAR_TEXT_SIZE_FACTOR`. Then fill the legend,
      setting `LEGEND_HEADINGS` on the layers (raster colorizer or renderer
-     heading).
+     heading) and translating the symbol labels.
   6. CIM styling: white backgrounds on the legend and on every
      `CIMParagraphTextGraphic`, except text in `GROUP_BACKGROUNDS` groups,
      which share one background on the group's own frame (75% opaque);
@@ -176,8 +191,8 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   7. Fill in the text elements (off-page ones, metadata for the map export
      tool, are moved left if their new text reaches onto the page:
      `keep_off_page`); replace the on-page donor logo placeholder
-     (picture of `Placeholder_donor_logo.*`) with the `donors` logos from
-     `event_description.json` (`add_donor_logos`: placeholder deleted, new
+     (picture of `Placeholder_donor_logo.*`) with the `donors` (`donors_ES`
+     ...) logos from `event_description.json` (`add_donor_logos`: placeholder deleted, new
      pictures made in its group, sized from each image's shape with Pillow,
      which ships with Pro). Then export.
   8. After the project is closed, `finish_project_file` edits its
@@ -224,11 +239,13 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   the user's request), so its next MA901 is `v14`. Writing to live needs
   the user's say-so each time; the live copy doesn't update itself.
   Last copied: `map_automation_pro.py` from commit `639e2e6`.
-- Decided by the user (Oct 2026): the off-page `language` text element
-  stays as the layout's fixed text (not set from the event); and the live
-  `event_description.json`, whose disclaimer and donor credit are in
-  Spanish although `language_iso2` is `en`, is not to be translated by
-  Claude.
+- Decided by the user (Oct 2026): the live `event_description.json`,
+  whose disclaimer and donor credit are in Spanish although `language_iso2`
+  is `en`, is not to be translated by Claude. (Nov 2026: the off-page
+  `language` element is now set from the map language, replacing an
+  October decision to leave it.) The live file's `language_iso2` is `en`,
+  so an English map there would stop (no `ADM1_EN`, no fallback); the test
+  copy says `es`. Tell the user before a live run.
 - At release, the script goes in the standard CMF's
   `20YYiso3nn/GIS/7_Python/map_automation/` (a new folder; `7_Python`
   itself exists). The standard CMF's
@@ -254,8 +271,13 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
 - The standard CMF's template has the same clutter as the test copy's had.
   The script copes, but `tools/clean_template.py` could be run on it at
   release time (with the user's say-so).
-- Venezuela's admin 1 and 2 data has no `_EN` name fields; the test answers
-  `ES` to the admin label question. The test copy's
+- The Spanish in `TRANSLATIONS` and `SOURCE_NAMES` (and MA901's title and
+  summary) was written by Claude: to be checked by a Spanish speaker. The
+  user gave "Municipalidad" for Venezuela's admin 2; Claude used
+  "Municipio" (the official term there): confirm with the user. MA801
+  was added (Nov 2026) as the English twin of MA901 for testing.
+- Venezuela's admin 1 and 2 data has no `_EN` name fields, so English maps
+  label them from `ADM1_ES` (country language fallback). The test copy's
   `admn_ad1_py_all_reference.lyrx` had to be put back to the standard label
   (the live one labels P-codes only); it is a `LOCAL_CHANGES` file.
 - Since the scale bar, legend columns and group background were added, only
