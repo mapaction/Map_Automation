@@ -88,6 +88,8 @@ TRANSLATIONS = {
         "International": "Internacional",
         "Admin 1": "Admin 1",
         "Admin 2": "Admin 2",
+        "admin-1 regions": "regiones administrativas de nivel 1",
+        "admin-2 regions": "regiones administrativas de nivel 2",
         "River": "Río",
         "Lake": "Lago",
         "Primary road": "Carretera principal",
@@ -123,7 +125,9 @@ DEFAULT_TOOLBOX = "Default.tbx"
 
 # --- Data selection ---------------------------------------------------------
 
-# Prefix of global datasets (e.g. wrl_admn_adx_py_..._worldcountries.shp).
+# Prefix of global datasets (e.g. wrl_admn_adx_py_..._worldcountries.shp;
+# the world admin patterns below match ad0 or adx, as projects name them
+# either way).
 WORLD_PREFIX = "wrl"
 
 # When a layer's file pattern matches several datasets, the one from this
@@ -336,23 +340,23 @@ LAYERS = [
     LayerSpec("elev_hsh_ras_all", "_elev_hsh_ras_*.tif", "211_elev", MAIN),
     LayerSpec("admn_ad1_py_all_reference", "_admn_ad1_py_*.shp", "202_admn", MAIN),
     LayerSpec("admn_ad2_py_all_reference", "_admn_ad2_py_*.shp", "202_admn", MAIN),
-    LayerSpec("admn_adx_ln_all_reference", "_admn_adx_ln_*.shp", "202_admn", MAIN,
+    LayerSpec("admn_adx_ln_all_reference", "_admn_ad[0x]_ln_*.shp", "202_admn", MAIN,
               prefix="world", exclude_affected_country=True),
     # The feather's data is made by the script (see FEATHER_LAYER below), so
     # its pattern and folder are not used to find data.
     LayerSpec("carto_fea_py_all", "_carto_fea_py_*.shp", "207_carto", MAIN),
     # Without the affected country: the layers above style it, and its name
     # is in the map title.
-    LayerSpec("admn_adx_py_all_reference", "_admn_adx_py_*.shp", "202_admn", MAIN,
+    LayerSpec("admn_adx_py_all_reference", "_admn_ad[0x]_py_*.shp", "202_admn", MAIN,
               prefix="world", exclude_affected_country=True),
 
     # Location map
     # LayerSpec("carto_fea_py_all", "_carto_fea_py_*.shp", "207_carto", LOCATION),  # disabled for now
     LayerSpec("elev_cst_ln_all", "_elev_cst_ln_*.shp", "211_elev", LOCATION),
     LayerSpec("admn_ad1_ln_all_location", "_admn_ad1_ln_*.shp", "202_admn", LOCATION),
-    LayerSpec("admn_adx_ln_all_location", "_admn_adx_ln_*.shp", "202_admn", LOCATION, prefix="world"),
+    LayerSpec("admn_adx_ln_all_location", "_admn_ad[0x]_ln_*.shp", "202_admn", LOCATION, prefix="world"),
     LayerSpec("admn_ad0_py_all_location", "_admn_ad0_py_*.shp", "202_admn", LOCATION),
-    LayerSpec("admn_adx_py_all_location", "_admn_adx_py_*.shp", "202_admn", LOCATION,
+    LayerSpec("admn_adx_py_all_location", "_admn_ad[0x]_py_*.shp", "202_admn", LOCATION,
               prefix="world", exclude_affected_country=True),
 ]
 
@@ -372,7 +376,8 @@ SCALE_ROUNDING_FRACTION = 1 / 20
 
 # The Main map's scale bar (layout element of this name) shows one division of
 # the smallest "nice" number of km (1-9, 10-90, 100-900, ... x 10^n) that
-# makes it at least this fraction of the page width. It keeps the layout's
+# makes it at least this fraction of the page's long side (the width of a
+# landscape page, so portrait and landscape get the same bar). It keeps the layout's
 # alignment (the anchor point set in the layout stays put).
 SCALE_BAR_NAME = "scale_bar"
 SCALE_BAR_MIN_WIDTH = 0.05
@@ -449,18 +454,39 @@ LEGEND_EXCLUDE = [
 # languages show the country language's name, e.g. "Estado". Countries or
 # levels missing here keep the layer file's label (e.g. "Admin 1"), with a
 # warning.
+# "plural" is the lower-case plural in each map language, for the {admin1},
+# {admin2} ... placeholders in map titles ("Country overview with {admin1}
+# and topography" -> "... with states and ..."). Without it the title says
+# "admin-1 regions" (translated in TRANSLATIONS), with a warning.
 ADMIN_LEVEL_NAMES = {
     "ven": {
-        "1": {"EN": "State", "ES": "Estado"},
-        "2": {"EN": "Municipality", "ES": "Municipio"},
-        "3": {"EN": "Parish", "ES": "Parroquia"},
+        "1": {"EN": "State", "ES": "Estado",
+              "plural": {"EN": "states", "ES": "estados"}},
+        "2": {"EN": "Municipality", "ES": "Municipio",
+              "plural": {"EN": "municipalities", "ES": "municipios"}},
+        "3": {"EN": "Parish", "ES": "Parroquia",
+              "plural": {"EN": "parishes", "ES": "parroquias"}},
     },
     "npl": {  # country language English, so English maps show the English name only
-        "1": {"EN": "Province"},
-        "2": {"EN": "District"},
-        "3": {"EN": "Palika"},
+        "1": {"EN": "Province", "plural": {"EN": "provinces"}},
+        "2": {"EN": "District", "plural": {"EN": "districts"}},
+        "3": {"EN": "Palika", "plural": {"EN": "palikas"}},
+    },
+    "moz": {
+        "1": {"EN": "Province", "PT": "Província",
+              "plural": {"EN": "provinces", "PT": "províncias"}},
+        "2": {"EN": "District", "PT": "Distrito",
+              "plural": {"EN": "districts", "PT": "distritos"}},
+        "3": {"EN": "Administrative Post", "PT": "Posto Administrativo",
+              "plural": {"EN": "administrative posts", "PT": "postos administrativos"}},
     },
 }
+
+# Raster layers whose layer file's stretch (colours and legend labels, e.g.
+# "-20" to "5035" m) is fitted to the chosen data's values: the script adds
+# them from a fitted copy of the layer file, saved next to the map's project
+# (.aprx). The standard layer file is not changed.
+FIT_STRETCH_LAYERS = ["elev_dem_ras_all"]
 
 # Legend headings: the legend hides layer names and headings, except for
 # these layers, which show this heading above their symbols.
@@ -479,6 +505,11 @@ LEGEND_COLUMNS_PORTRAIT = 2
 GROUP_BACKGROUNDS = {
     "Marginalia: data source elements": 75,  # bottom right: map number ... GLIDE number
 }
+
+# Text boxes made taller when their text needs more lines (a cautious
+# estimate). Each grows upwards, and the elements above it in its layout
+# group move up to make room.
+FIT_TEXT_BOXES = ["data_sources"]
 
 
 # --- Maps ---------------------------------------------------------------------
@@ -537,7 +568,7 @@ MAPS = [
     MapSpec(
         code="MA801",
         output_name="country-overview-with-admin1-and-boundaries",
-        title="Country overview with state boundaries and topography",
+        title="Country overview with {admin1} and topography",
         summary="Country overview with topography displayed",
         layers=_COUNTRY_OVERVIEW_TOPO_LAYERS,
         language="EN",
@@ -545,7 +576,7 @@ MAPS = [
     MapSpec(
         code="MA901",
         output_name="country-overview-with-admin1-and-boundaries-ES",
-        title="Panorama del país con límites de estados y topografía",
+        title="Panorama del país con {admin1} y topografía",
         summary="Panorama del país con la topografía",
         layers=_COUNTRY_OVERVIEW_TOPO_LAYERS,
         language="ES",
@@ -553,7 +584,7 @@ MAPS = [
     MapSpec(
         code="MA002",
         output_name="country-overview-with-admin1-boundaries",
-        title="Country Overview with Admin 1 Boundaries",
+        title="Country Overview with {admin1}",
         summary="Country overview with detail of Admin 1 boundaries and major cities",
         layers=[
             "carto_fea_py_all",  # on top, so it fades everything outside the country
@@ -574,7 +605,7 @@ MAPS = [
     MapSpec(
         code="MA003",
         output_name="country-overview-with-admin2-boundaries-and-cities",
-        title="Country Overview with Admin 2 Boundaries",
+        title="Country Overview with {admin2}",
         summary="Country overview with detail of Admin 2 boundaries and major cities",
         layers=[
             "carto_fea_py_all",  # on top, so it fades everything outside the country

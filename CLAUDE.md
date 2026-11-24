@@ -189,8 +189,11 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   Admin boundary lines (`admn_adN_ln_*`) in the legend get the country's
   level name from `ADMIN_LEVEL_NAMES[iso3][level]`: "State (Estado)" on
   English maps, the country language's name ("Estado") on others.
+  `{admin1}`/`{admin2}` in a `MapSpec` title become the level's
+  `"plural"` there ("states"), else "admin-N regions" (`map_title`).
   Admin name fields per level: map language, else country language, else
-  stop (`admin_label_fields`); the country name uses the level 0 field
+  `ADMn_NAME` (newer COD data, e.g. Mozambique), else stop
+  (`admin_label_fields`); the country name uses the level 0 field
   unless `COUNTRY_NAME` is set.
 - **Order of a run:** check the config and the event's language fields;
   resolve the datasets (which may ask questions) and make the feather; set
@@ -212,7 +215,10 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
      again.
   2. Delete its maps and layouts, then `importDocument(pagx)`. The `.pagx`
      brings its own "Main map" and "Location map".
-  3. Add the layers and link them to the data. Save and reopen (label classes
+  3. Add the layers and link them to the data (`FIT_STRETCH_LAYERS`, the
+     DEM, from a copy of the `.lyrx` written next to the `.aprx`, its
+     `stretchStats` and first/last `stretchClasses` set from the raster
+     with numpy: `adapted_stretch_layer_file`). Save and reopen (label classes
      only see the new data's fields after a reopen).
   4. Set the projections, label language (`ADMn_xx` from the map's
      `MapLanguage.label_fields`; a field is only switched if the data has
@@ -222,8 +228,8 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   5. `zoom_frames`: fit each frame to its `FRAME_EXTENTS` layer, multiply,
      then `round_scale_up` (step about scale x `SCALE_ROUNDING_FRACTION`,
      from the 1-2-5 series; always rounds up). `fit_scale_bar`: one division
-     of the smallest d x 10^n km at least `SCALE_BAR_MIN_WIDTH` of the page
-     wide, `AdjustFrame`, anchor position restored (keeps the layout's
+     of the smallest d x 10^n km at least `SCALE_BAR_MIN_WIDTH` of the page's
+     long side wide (so portrait matches landscape), `AdjustFrame`, anchor position restored (keeps the layout's
      alignment), text x `SCALE_BAR_TEXT_SIZE_FACTOR`. Then fill the legend,
      setting `LEGEND_HEADINGS` on the layers (raster colorizer or renderer
      heading) and translating the symbol labels.
@@ -234,7 +240,9 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
      headings unless in `LEGEND_HEADINGS`.
   7. Fill in the text elements (off-page ones, metadata for the map export
      tool, are moved left if their new text reaches onto the page:
-     `keep_off_page`); replace the on-page donor logo placeholder
+     `keep_off_page`); grow the `FIT_TEXT_BOXES` boxes upwards for their
+     text, moving the elements above them in their group up
+     (`fit_text_boxes`); replace the on-page donor logo placeholder
      (picture of `Placeholder_donor_logo.*`) with the `donors` (`donors_ES`
      ...) logos from `event_description.json` (`add_donor_logos`: placeholder deleted, new
      pictures made in its group, sized from each image's shape with Pillow,
@@ -258,6 +266,8 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   added at the bottom in turn). The feather is first, so it fades
   everything outside the country; labels always draw above it.
 - **Data matching:** `<prefix><pattern>` is globbed in `2_Active_Data/<folder>`.
+  The world admin patterns are `_admn_ad[0x]_..`: Venezuela and Nepal have
+  `wrl_admn_adx_*`, Mozambique `wrl_admn_ad0_*` (same fields).
   If several files match, `PREFERRED_DATASETS` is checked first, then
   `PREFERRED_SUPPLIER`, then the user is asked. `PREFERRED_DATASETS` is
   empty in the config (Nov 2026, user's choice), so a plain run asks, as
@@ -346,7 +356,16 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   `admn_ad1_py_all_reference.lyrx` had to be put back to the standard label
   (the live one labels P-codes only); it is a `LOCAL_CHANGES` file.
 - Since the scale bar, legend columns and group background were added, only
-  `landscape_a3` has been run. Portrait layouts (two-column
-  legend) and right/centre-anchored scale bars are untested.
+  `landscape_a3` and (Mozambique, 24 Nov 2026) `portrait_a3` have been
+  run. The scale bar's minimum width is measured on the page's long side
+  (24 Nov 2026, user's request), so portrait bars match landscape ones.
+- Layout items (Location map, legend ...) covering part of the Main map
+  is accepted (user's decision, 24 Nov 2026): the user moves them in Pro
+  after the run. README "Current state" says so; don't try to fix it.
+- `fit_text_boxes` estimates text height from a character count
+  (`CHAR_WIDTH_PER_SIZE` etc. in the script), erring on the large side
+  (user's choice, 24 Nov 2026: a heuristic is fine). Venezuela's two-line
+  list gets room for three. Only `data_sources` is in `FIT_TEXT_BOXES`;
+  the disclaimer could be added if a longer one is cut off.
 - Small admin 1 polygons are labelled as a numbered list placed by Pro
   (from the `.lyrx` label settings); on MA901 it sits partly over Colombia.

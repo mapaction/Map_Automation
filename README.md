@@ -392,9 +392,11 @@ The map language sets:
   `Español`, from `LANGUAGE_NAMES`).
 - **Admin names** (country name and labels): the `ADM0_xx`, `ADM1_xx`,
   `ADM2_xx` fields in the map language where the data has them, else in the
-  country language; with neither, the script stops. So an English map of
-  Venezuela has the country name from `ADM0_EN` but admin 1 labels from
-  `ADM1_ES` (there is no `ADM1_EN`).
+  country language, else `ADM0_NAME` ... (newer COD data, e.g. Mozambique's:
+  names in the local language); with none of these, the script stops. So an
+  English map of Venezuela has the country name from `ADM0_EN` but admin 1
+  labels from `ADM1_ES` (there is no `ADM1_EN`), and an English map of
+  Mozambique uses `ADM0_NAME` and `ADM1_NAME` (Portuguese).
 
 Not translated: map name, the off-page metadata (product type, status,
 themes, scale, date, time zone...), and labels of non-admin layers (towns,
@@ -411,7 +413,8 @@ The test runs MA801 in English and MA901 in Spanish.
   1:100,000 and 1:1,000,000 the step is 5,000, 10,000, 20,000 or 50,000). A
   map is zoomed out by under 8%. The fitted and rounded scales are printed.
 - **Scale bar:** one division of the smallest "nice" number of km (1-9,
-  10-90, 100-900...) that makes it at least 5% of the page width. It keeps the
+  10-90, 100-900...) that makes it at least 5% of the page's long side (the width of a
+  landscape page, so portrait gets the same bar). It keeps the
   layout's alignment; its text is twice the layout's size and reads `km`.
 - **Legend:** one column on landscape layouts, two on portrait. Layer names
   and headings are hidden (layer names are config codes), except for layers
@@ -445,9 +448,11 @@ Everything you are likely to change is in `map_automation_pro_config.py`:
 | `SOURCE_NAMES` | How data sources are written on the map, by language. English only where the project's `06_source.csv` lacks them (`naturalearth` → `Natural Earth`). |
 | `LOGOS_SUBFOLDER`, `LOGO_PLACEHOLDER_IMAGE`, `LOGO_GAP_MM`, `DONOR_LOGOS` | Donor logos: where they are, the placeholder picture they replace, the space between them, and each donor's logo file or folder. |
 | `FRAME_EXTENTS`, `SCALE_ROUNDING_FRACTION` | The layer each map frame is zoomed to and its scale multiplier; the size of the rounding step. |
-| `SCALE_BAR_NAME`, `SCALE_BAR_MIN_WIDTH`, `SCALE_BAR_TEXT_SIZE_FACTOR`, `SCALE_BAR_UNIT_LABEL` | The scale bar: minimum width (fraction of the page), text size and unit label. |
+| `SCALE_BAR_NAME`, `SCALE_BAR_MIN_WIDTH`, `SCALE_BAR_TEXT_SIZE_FACTOR`, `SCALE_BAR_UNIT_LABEL` | The scale bar: minimum width (fraction of the page's long side), text size and unit label. |
 | `LEGEND_EXCLUDE`, `LEGEND_HEADINGS`, `LEGEND_COLUMNS_LANDSCAPE`, `LEGEND_COLUMNS_PORTRAIT` | Main map layers left out of the legend; headings shown for some layers; legend columns. |
 | `GROUP_BACKGROUNDS` | Layout groups that share one white background (with its opacity) instead of one per text box. |
+| `FIT_TEXT_BOXES` | Text boxes made taller (upwards) when their text needs more lines; the elements above them in their layout group move up. |
+| `FIT_STRETCH_LAYERS` | Raster layers (the DEM) whose colour stretch and legend labels are fitted to the chosen data; the fitted layer file is saved next to the map's project. |
 | `LAYERS`, `MAPS` | Every layer that can be used, and the map products made from them (each with its map language). A `LayerSpec` can hide the affected country (`exclude_affected_country`), show only it (`only_affected_country`, a field with the lower-case ISO3 code) or turn labels off (`labels=False`). A map's `layers` list is its drawing order, top first; the feather is on top. |
 
 Event details (GLIDE number, time zone, country language, contact email,
@@ -467,9 +472,19 @@ disclaimer, donor credit and donors in each map language, JPEG resolution) come 
   confirmed by opening the project in ArcGIS Pro.
 - The feather is not yet added to the Location map.
 - MA002, MA003 and MA004 are defined but not tested yet.
-- Only `landscape_a3` has been tested since the scale bar,
-  legend column and group background changes; the other layouts (including
-  portrait, with its two-column legend) have not.
+- Only `landscape_a3` (Venezuela, Nepal) and `portrait_a3` (Mozambique)
+  have been tested since the scale bar, legend column and group background
+  changes; the other layouts have not.
+- **Map items may cover part of the country.** The layouts place the
+  legend, Location map and other items in fixed positions, so they can cover
+  part of the Main map (on Mozambique's portrait A3 map, the Location map
+  covers Cabo Delgado). This is accepted: the user moves them in ArcGIS
+  Pro after the script has run.
+- Text boxes in `FIT_TEXT_BOXES` (the `data_sources` list) grow upwards
+  when their text needs more lines, moving the elements above them in their
+  layout group up. The space needed is a cautious estimate from a character
+  count, so there may be a small gap below the text; move things in ArcGIS
+  Pro if it matters.
 - Venezuela's admin 1 and 2 data only has Spanish names (`ADM1_ES`), so the
   English map's admin labels are in Spanish (the country language).
 - The Spanish translations in `TRANSLATIONS` and `SOURCE_NAMES` were written

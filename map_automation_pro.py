@@ -34,6 +34,7 @@ import re
 import shutil
 import stat
 import sys
+import textwrap
 import time
 import uuid
 import zipfile
@@ -244,6 +245,27 @@ def admin_level_name(level, language, event):
     return local or names.get(language)
 
 
+ADMIN_TITLE_PLACEHOLDER = re.compile(r"\{admin([1-9])\}")
+
+
+def map_title(map_spec, language, event):
+    """The map's title with each {adminN} placeholder replaced by the
+    country's plural name for that level in the map language
+    (ADMIN_LEVEL_NAMES "plural", e.g. 'states'), else 'admin-N regions'
+    (translated from TRANSLATIONS). Returns (title, levels with no name)."""
+    unnamed = []
+
+    def name(match):
+        level = match.group(1)
+        plural = cfg.ADMIN_LEVEL_NAMES.get(event.iso3, {}).get(level, {}).get("plural", {})
+        if plural.get(language):
+            return plural[language]
+        unnamed.append(level)
+        return translate(f"admin-{level} regions", language)
+
+    return ADMIN_TITLE_PLACEHOLDER.sub(name, map_spec.title), unnamed
+
+
 @dataclass(frozen=True)
 class MapLanguage:
     """A map's language and what follows from it."""
@@ -251,6 +273,7 @@ class MapLanguage:
     label_fields: dict    # admin level ("0", "1", "2") -> name field, e.g. {"1": "ADM1_ES"}
     country: str          # country name shown on the map
     level_names: dict     # admin boundary layer name -> legend label, e.g. "State (Estado)"
+    title: str            # the MapSpec's title with {adminN} filled in (map_title)
 
 
 # =============================================================================
@@ -637,8 +660,10 @@ def check_layer_files(specs, paths):
 def admin_label_fields(map_spec, resolved, language, event):
     """{admin level: name field} for a map's labels and country name: ADMn_xx
     in the map language where the admin polygons have it, else in the
-    country language. Returns (fields, problems): a problem for each level
-    with neither. Boundary lines are not labelled, so are skipped."""
+    country language, else ADMn_NAME (newer COD data: names in the local
+    language, which its LANG field gives). Returns (fields, problems): a
+    problem for each level with none of these. Boundary lines are not
+    labelled, so are skipped."""
     fields, problems = {}, []
     by_level = {}
     for spec, dataset in resolved.items():
@@ -648,7 +673,8 @@ def admin_label_fields(map_spec, resolved, language, event):
     for level, datasets in sorted(by_level.items()):
         present = set.intersection(*({f.name.upper() for f in arcpy.ListFields(str(d))}
                                      for d in datasets))
-        wanted = [f"ADM{level}_{code}" for code in dict.fromkeys((language, event.language)) if code]
+        wanted = [f"ADM{level}_{code}" for code in dict.fromkeys((language, event.language, "NAME"))
+                  if code]
         field = next((f for f in wanted if f in present), None)
         if field:
             fields[level] = field
@@ -993,7 +1019,7 @@ def update_text(layout, map_spec, version, event, language, sources, main_projec
     name without the extension, e.g. MA901-v01-country-overview-..."""
     code = language.code
     texts = {
-        "title": map_spec.title,
+        "title": language.title,
         "summary": map_spec.summary,
         "map_name": map_name,
         "scale": scale_text(layout),
@@ -1037,6 +1063,68 @@ def on_page(element, layout):
     Off-page elements, on either side, are spares or metadata."""
     left = element.elementPositionX - anchor_fraction(element) * element.elementWidth
     return element_right_edge(element) > 0 and left < layout.pageWidth
+
+
+# Text box fitting: a rough, cautious estimate of the space text needs.
+# Roboto's average character is about half its size; these overestimate.
+CHAR_WIDTH_PER_SIZE = 0.55   # average character width / font size
+LINE_HEIGHT_PER_SIZE = 1.25  # line spacing / font size
+FIT_SPARE_MM = 1             # spare space below the last line
+MM_PER_POINT = 25.4 / 72
+
+
+def vertical_fraction(element):
+    """How far up its own height an element's position (anchor) point is:
+    0 at the bottom, 0.5 in the middle, 1 at the top."""
+    anchor = element.getDefinition("V3").anchor or ""
+    return 0 if "Bottom" in anchor else 1 if "Top" in anchor else 0.5
+
+
+def element_bottom(element):
+    return element.elementPositionY - vertical_fraction(element) * element.elementHeight
+
+
+def text_height_needed_mm(element, width_mm):
+    """Estimated height (mm) of a paragraph text element's text when
+    wrapped to width_mm, from its font size and a character count."""
+    symbol = element.getDefinition("V3").graphic.symbol.symbol
+    size_mm = symbol.height * MM_PER_POINT
+    chars_per_line = max(1, int(width_mm / (size_mm * CHAR_WIDTH_PER_SIZE)))
+    text = re.sub(r"<[^>]+>", "", element.text)  # formatting tags take no space
+    lines = sum(len(textwrap.wrap(paragraph, chars_per_line)) or 1 for paragraph in text.split("\n"))
+    line_mm = size_mm * LINE_HEIGHT_PER_SIZE + (symbol.lineGap or 0) * MM_PER_POINT
+    return lines * line_mm + FIT_SPARE_MM
+
+
+def fit_text_boxes(layout):
+    """Make the FIT_TEXT_BOXES text elements tall enough for their text.
+    A box only grows, upwards (its bottom stays put); the elements above it
+    in its layout group move up by as much, so nothing overlaps."""
+    unit_mm = MM_PER_PAGE_UNIT.get(layout.pageUnits, 1)
+    groups = layout.listElements("GROUP_ELEMENT")
+    for name in cfg.FIT_TEXT_BOXES:
+        found = [e for e in layout.listElements("TEXT_ELEMENT", name) if on_page(e, layout)]
+        if not found:
+            continue
+        box = found[0]
+        try:
+            needed = text_height_needed_mm(box, box.elementWidth * unit_mm) / unit_mm
+            extra = needed - box.elementHeight
+            if extra <= 0:
+                continue
+            bottom = element_bottom(box)
+            top = bottom + box.elementHeight
+            group = next((g for g in groups if name in {e.name for e in g.elements}), None)
+            above = [e for e in (group.elements if group else [])
+                     if e.name != name and on_page(e, layout) and element_bottom(e) >= top - 1]
+            box.elementHeight = needed
+            box.elementPositionY = bottom + vertical_fraction(box) * needed
+            for element in above:
+                element.elementPositionY += extra
+            print(f"  made '{name}' {extra * unit_mm:.1f} mm taller for its text"
+                  + (f", moving up {', '.join(e.name for e in above)}" if above else ""))
+        except Exception as error:
+            print(f"  * could not fit the text box '{name}': {error}")
 
 
 def keep_off_page(element, margin_mm=2):
@@ -1251,16 +1339,86 @@ def clear_imported_layers(aprx):
     return removed
 
 
+RASTER_SUFFIXES = {".tif", ".tiff", ".img", ".jp2", ".dem"}
+STRETCH_HISTOGRAM_BINS = 256
+
+
+def raster_stretch_stats(dataset):
+    """Statistics of a raster's band 1, in the form a stretch colorizer
+    stores them (CIM 'StatsHistogram'), ignoring NoData."""
+    import numpy  # ships with ArcGIS Pro
+    raster = arcpy.Raster(str(dataset))
+    values = arcpy.RasterToNumPyArray(raster)
+    if values.ndim == 3:
+        values = values[0]
+    if raster.noDataValue is not None:
+        values = values[values != raster.noDataValue]
+    values = values[numpy.isfinite(values)] if values.dtype.kind == "f" else values.ravel()
+    if values.size == 0:
+        raise ValueError("the raster has no values")
+    low, high = float(values.min()), float(values.max())
+    histogram, _ = numpy.histogram(values, bins=STRETCH_HISTOGRAM_BINS, range=(low, high))
+    return {"type": "StatsHistogram", "min": low, "max": high,
+            "mean": float(values.mean()), "stddev": float(values.std()),
+            "limitMin": low, "limitMax": high,
+            "histogram": [int(count) for count in histogram], "nsamples": int(values.size),
+            "resolution": (high - low) / (STRETCH_HISTOGRAM_BINS - 1)}
+
+
+def adapted_stretch_layer_file(layer_file, dataset, folder):
+    """A copy of a raster layer file whose stretch colorizer is fitted to
+    this dataset's values: its stored statistics, and its legend's lowest
+    and highest labels (e.g. '-20' and '5035' in the standard elevation
+    file, from another country). Written to folder; returns its path, or
+    None (use the layer file as it is) if it has no stretch colorizer."""
+    if layer_file.stem not in cfg.FIT_STRETCH_LAYERS or dataset.suffix.lower() not in RASTER_SUFFIXES:
+        return None
+    try:
+        definition = json.loads(layer_file.read_text(encoding="utf-8-sig"))
+        colorizers = [layer["colorizer"] for layer in definition.get("layerDefinitions", [])
+                      if (layer.get("colorizer") or {}).get("type") == "CIMRasterStretchColorizer"]
+        if not colorizers:
+            return None
+        stats = raster_stretch_stats(dataset)
+        for colorizer in colorizers:
+            colorizer["stretchStats"] = stats
+            classes = colorizer.get("stretchClasses") or []
+            if len(classes) >= 2:
+                classes[0]["value"], classes[0]["label"] = stats["min"], f"{stats['min']:.0f}"
+                classes[-1]["value"], classes[-1]["label"] = stats["max"], f"{stats['max']:.0f}"
+                for index, stretch_class in enumerate(classes[1:-1], 1):
+                    stretch_class["value"] = (stats["min"] + (stats["max"] - stats["min"])
+                                              * index / (len(classes) - 1))
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / layer_file.name
+        target.write_text(json.dumps(definition, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"  {layer_file.stem}: stretch fitted to {dataset.name} "
+              f"({stats['min']:.0f} to {stats['max']:.0f})")
+        return target
+    except Exception as error:
+        print(f"  * could not fit {layer_file.name}'s stretch to {dataset.name} ({error}); "
+              "using it as it is")
+        return None
+
+
 def add_map_layers(aprx, map_spec, resolved, paths):
-    """Add and link the layers of one map. Returns the data sources used."""
+    """Add and link the layers of one map. FIT_STRETCH_LAYERS are added
+    from a copy of their layer file with the stretch fitted to the data,
+    saved next to the project. Returns the data sources used."""
     specs_by_frame = {(s.frame, s.layer): s for s in resolved}
     sources = set()
+    fitted = {}  # (layer name, dataset) -> adapted layer file, made once per map
     for map_obj in aprx.listMaps():
         for name in map_spec.layers:
             spec = specs_by_frame.get((map_obj.name, name))
             if spec is None:
                 continue
-            layer = add_layer(map_obj, paths.layer_files / (name + cfg.LAYER_FILE_EXT), name)
+            layer_file = paths.layer_files / (name + cfg.LAYER_FILE_EXT)
+            key = (name, resolved[spec])
+            if key not in fitted:
+                fitted[key] = adapted_stretch_layer_file(layer_file, resolved[spec],
+                                                         Path(aprx.filePath).parent)
+            layer = add_layer(map_obj, fitted[key] or layer_file, name)
             if layer is None:
                 continue
             point_layer_at(layer, resolved[spec])
@@ -1554,7 +1712,9 @@ def nice_up(value):
 
 def fit_scale_bar(layout):
     """Set the Main map's scale bar to one division of a nice number of km,
-    at least SCALE_BAR_MIN_WIDTH of the page wide, keeping its alignment."""
+    at least SCALE_BAR_MIN_WIDTH of the page's long side wide (the width of
+    a landscape page, so a portrait page of the same size gets the same
+    bar), keeping its alignment."""
     bars = layout.listElements("MAPSURROUND_ELEMENT", cfg.SCALE_BAR_NAME)
     frames = layout.listElements("MAPFRAME_ELEMENT", MAIN)
     if not bars or not frames:
@@ -1562,7 +1722,7 @@ def fit_scale_bar(layout):
         return
     bar = bars[0]
     try:
-        page_mm = layout.pageWidth * MM_PER_PAGE_UNIT[layout.pageUnits]
+        page_mm = max(layout.pageWidth, layout.pageHeight) * MM_PER_PAGE_UNIT[layout.pageUnits]
         scale = frames[0].camera.scale
         min_km = page_mm * cfg.SCALE_BAR_MIN_WIDTH * scale / 1e6
         km = nice_up(min_km)
@@ -1582,13 +1742,13 @@ def fit_scale_bar(layout):
         bar.elementPositionX, bar.elementPositionY = anchor_x, anchor_y
         width_mm = km * 1e6 / scale
         print(f"  scale bar: {km:g} km, {width_mm:.1f} mm wide "
-              f"(at least {min_km:.1f} km = {cfg.SCALE_BAR_MIN_WIDTH:.0%} of the page width)")
+              f"(at least {min_km:.1f} km = {cfg.SCALE_BAR_MIN_WIDTH:.0%} of the page's long side)")
     except Exception as error:
         print(f"  * could not fit the scale bar: {error}")
 
 
 def build_map(map_spec, resolved, event, choices, language, paths):
-    print(f"\n--- {map_spec.code}: {map_spec.title} ({cfg.LANGUAGE_NAMES[language.code]})")
+    print(f"\n--- {map_spec.code}: {language.title} ({cfg.LANGUAGE_NAMES[language.code]})")
     version = next_version(paths, map_spec.code)
     base_name = f"{map_spec.code}-{version}-{map_spec.output_name}"
     project_file = paths.map_projects / map_spec.code / f"{base_name}.aprx"
@@ -1617,6 +1777,7 @@ def build_map(map_spec, resolved, event, choices, language, paths):
     style_layout(layout)
     update_text(layout, map_spec, version, event, language, sources, choices.main_projection,
                 base_name, paths)
+    fit_text_boxes(layout)
     add_donor_logos(aprx, layout, event.donors(language.code), paths)
     save_with_retry(aprx)
     progress("exporting the JPEG")
@@ -1751,7 +1912,8 @@ def set_languages(run, resolved):
                 label = match and admin_level_name(match.group(1), code, run.event)
                 if label:
                     level_names[name] = label
-            languages[map_spec.code] = MapLanguage(code, fields, country, level_names)
+            title, _ = map_title(map_spec, code, run.event)
+            languages[map_spec.code] = MapLanguage(code, fields, country, level_names, title)
             used = ", ".join(fields.values()) or "no admin names"
             print(f"  {map_spec.code}: {cfg.LANGUAGE_NAMES[code]}; country '{country}'; labels from {used}")
     if problems:
@@ -1813,6 +1975,11 @@ def check_before_building(run, resolved, languages):
             warnings.append(f"{map_spec.code}: no admin level names in ADMIN_LEVEL_NAMES for "
                             f"'{run.event.iso3}' ({', '.join(unnamed)}), so the legend keeps the "
                             "layer files' labels")
+        _, untitled = map_title(map_spec, language.code, run.event)
+        if untitled:
+            warnings.append(f"{map_spec.code}: no {language.code} plural for admin level(s) "
+                            f"{', '.join(untitled)} in ADMIN_LEVEL_NAMES for '{run.event.iso3}', so "
+                            "the title says 'admin-N regions'")
     warnings += [f"{path} not found, so ArcGIS Pro will ask for it when a new project is opened"
                  for path in (paths.default_geodatabase(), paths.default_toolbox()) if not path.exists()]
     warnings += [f"no data found for '{s.layer}' ({s.frame}): {s.prefix} {s.pattern} in {s.folder}"
