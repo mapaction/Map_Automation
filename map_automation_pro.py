@@ -599,6 +599,11 @@ def source_display_names(sources, language, paths):
 # Checks before building anything
 # =============================================================================
 
+def focus_layer(map_spec):
+    """The Main map layer the legend and marginalia must not cover."""
+    return map_spec.focus or cfg.FRAME_EXTENTS[MAIN][0]
+
+
 def validate_config():
     """Problems in the config that would make layers silently go missing."""
     problems = []
@@ -616,6 +621,11 @@ def validate_config():
                 problems.append(f"{map_spec.code}: '{name}' must not include the file extension")
             elif name not in all_layers:
                 problems.append(f"{map_spec.code}: '{name}' has no entry in LAYERS")
+
+        main_layers = {spec.layer for spec in cfg.LAYERS if spec.frame == MAIN}
+        if focus_layer(map_spec) not in set(map_spec.layers) & main_layers:
+            problems.append(f"{map_spec.code}: focus layer '{focus_layer(map_spec)}' is not one of "
+                            f"its layers in the '{MAIN}' frame")
 
     for frame, (layer, _) in cfg.FRAME_EXTENTS.items():
         if layer not in layers_by_frame.get(frame, set()):
@@ -1021,11 +1031,18 @@ def update_text(layout, map_spec, version, event, language, sources, main_projec
                 element.text = translated
 
 
-def anchor_fraction(element):
-    """How far across its own width an element's position (anchor) point
-    is: 0 on the left, 0.5 in the middle, 1 on the right."""
+def anchor_fractions(element):
+    """How far across its own width and up its own height an element's
+    position (anchor) point is: 0 on the left or bottom, 0.5 in the middle,
+    1 on the right or top."""
     anchor = element.getDefinition("V3").anchor or ""
-    return 0 if "Left" in anchor else 1 if "Right" in anchor else 0.5
+    across = 0 if "Left" in anchor else 1 if "Right" in anchor else 0.5
+    up = 0 if "Bottom" in anchor else 1 if "Top" in anchor else 0.5
+    return across, up
+
+
+def anchor_fraction(element):
+    return anchor_fractions(element)[0]
 
 
 def element_right_edge(element):
@@ -1587,6 +1604,248 @@ def fit_scale_bar(layout):
         print(f"  * could not fit the scale bar: {error}")
 
 
+# =============================================================================
+# Keeping the legend, Location map and marginalia off the country
+# =============================================================================
+
+@dataclass(frozen=True)
+class Box:
+    """A rectangle on the layout page, in page units."""
+    left: float
+    bottom: float
+    right: float
+    top: float
+
+    @property
+    def width(self):
+        return self.right - self.left
+
+    @property
+    def height(self):
+        return self.top - self.bottom
+
+    def grown(self, by):
+        return Box(self.left - by, self.bottom - by, self.right + by, self.top + by)
+
+    def union(self, other):
+        return Box(min(self.left, other.left), min(self.bottom, other.bottom),
+                   max(self.right, other.right), max(self.top, other.top))
+
+    def overlaps(self, other):
+        return (self.left < other.right and other.left < self.right
+                and self.bottom < other.top and other.bottom < self.top)
+
+    def inside(self, other, tolerance=1e-6):
+        return (self.left >= other.left - tolerance and self.right <= other.right + tolerance
+                and self.bottom >= other.bottom - tolerance and self.top <= other.top + tolerance)
+
+
+def element_box(element, page=None):
+    """The part of the page an element covers. A group covers its visible
+    members only, and, if `page` (a Box) is given, only those on the page:
+    the layouts keep spares (e.g. donor logos) off the page in some groups.
+    None if nothing in it counts."""
+    if element.type == "GROUP_ELEMENT":
+        box = None
+        for member in element.elements:
+            member_box = element_box(member, page) if member.visible else None
+            if member_box and (page is None or member_box.overlaps(page)):
+                box = member_box if box is None else box.union(member_box)
+        return box
+    across, up = anchor_fractions(element)
+    left = element.elementPositionX - across * element.elementWidth
+    bottom = element.elementPositionY - up * element.elementHeight
+    return Box(left, bottom, left + element.elementWidth, bottom + element.elementHeight)
+
+
+def take_spares_out_of_groups(layout, page):
+    """Move the members of the PLACED_ITEMS groups that sit off the page
+    (e.g. spare donor logos) out of their group, to the top level of the
+    layout, where they stay. A group's background (GROUP_BACKGROUNDS) spans
+    all its members, so a moved group would otherwise stretch it across the
+    page towards them, and a group moved left would bring them onto it."""
+    names = {name for names in cfg.PLACED_ITEMS for name in names}
+    spare_names = set()
+    for group in layout.listElements("GROUP_ELEMENT"):
+        if group.name in names:
+            spare_names.update(member.name for member in group.elements
+                               if not (element_box(member) or Box(0, 0, 0, 0)).overlaps(page))
+    if not spare_names:
+        return
+    definition = layout.getDefinition("V3")
+    spares = []
+    for element in list(all_elements(definition.elements)):
+        if type(element).__name__ == "CIMGroupElement" and element.name in names:
+            spares += [member for member in element.elements if member.name in spare_names]
+            element.elements = [member for member in element.elements
+                                if member.name not in spare_names]
+    definition.elements = list(definition.elements) + spares
+    layout.setDefinition(definition)
+
+
+def focus_shape(main_map, layer_name):
+    """The features of a Main map layer (its definition query applies), as
+    one shape in the map's coordinate system. None if there are none."""
+    layers = main_map.listLayers(layer_name)
+    if not layers:
+        return None
+    shape = None
+    with arcpy.da.SearchCursor(layers[0], ["SHAPE@"],
+                               spatial_reference=main_map.spatialReference) as rows:
+        for (geometry,) in rows:
+            if geometry is not None:
+                shape = geometry if shape is None else shape.union(geometry)
+    return shape
+
+
+def page_box_on_map(box, frame_box, extent):
+    """A page rectangle inside the Main map frame as a polygon in map
+    coordinates (the frame shows `extent`, unrotated)."""
+    x_scale = extent.width / frame_box.width
+    y_scale = extent.height / frame_box.height
+    left = extent.XMin + (box.left - frame_box.left) * x_scale
+    right = extent.XMin + (box.right - frame_box.left) * x_scale
+    bottom = extent.YMin + (box.bottom - frame_box.bottom) * y_scale
+    top = extent.YMin + (box.top - frame_box.bottom) * y_scale
+    corners = [arcpy.Point(left, bottom), arcpy.Point(left, top), arcpy.Point(right, top),
+               arcpy.Point(right, bottom), arcpy.Point(left, bottom)]
+    return arcpy.Polygon(arcpy.Array(corners), extent.spatialReference)
+
+
+def covered_area(box, focus, frame_box, extent):
+    """How much of the focus features a page rectangle covers (map units
+    squared); 0 if it is clear of them."""
+    polygon = page_box_on_map(box, frame_box, extent)
+    if focus.disjoint(polygon):
+        return 0
+    return focus.intersect(polygon, 4).area
+
+
+CORNER_SIDES = {"top_left": ("left", "top"), "top_right": ("right", "top"),
+                "bottom_right": ("right", "bottom"), "bottom_left": ("left", "bottom")}
+
+
+def box_from_edges(side, end, x, y, width, height):
+    """A box of this size whose `side` ("left"/"right") edge is at x and
+    whose `end` ("top"/"bottom") edge is at y."""
+    left = x if side == "left" else x - width
+    bottom = y if end == "bottom" else y - height
+    return Box(left, bottom, left + width, bottom + height)
+
+
+def corner_places(corner, in_corner, size, inset, frame_box, gap):
+    """Where an item of `size` (width, height) can go in a corner of the
+    frame, as (description, box). `in_corner` holds the (name, box) of the
+    items already there; `inset` is the item's distance from the frame's
+    sides and from its top or bottom."""
+    side, end = CORNER_SIDES[corner]
+    x = frame_box.left + inset[0] if side == "left" else frame_box.right - inset[0]
+    y = frame_box.bottom + inset[1] if end == "bottom" else frame_box.top - inset[1]
+    if not in_corner:
+        yield "", box_from_edges(side, end, x, y, *size)
+        return
+    boxes = [box for _, box in in_corner]
+    # Along the side of the frame: below the items in a top corner, above
+    # those in a bottom corner.
+    if end == "top":
+        stacked_y = min(box.bottom for box in boxes) - gap
+        neighbour = min(in_corner, key=lambda item: item[1].bottom)[0]
+        yield f"below {neighbour}", box_from_edges(side, end, x, stacked_y, *size)
+    else:
+        stacked_y = max(box.top for box in boxes) + gap
+        neighbour = max(in_corner, key=lambda item: item[1].top)[0]
+        yield f"above {neighbour}", box_from_edges(side, end, x, stacked_y, *size)
+    # Along the top or bottom of the frame, towards the middle.
+    if side == "left":
+        stacked_x = max(box.right for box in boxes) + gap
+        neighbour = max(in_corner, key=lambda item: item[1].right)[0]
+        yield f"right of {neighbour}", box_from_edges(side, end, stacked_x, y, *size)
+    else:
+        stacked_x = min(box.left for box in boxes) - gap
+        neighbour = min(in_corner, key=lambda item: item[1].left)[0]
+        yield f"left of {neighbour}", box_from_edges(side, end, stacked_x, y, *size)
+
+
+def placed_items(layout, frame_box, page):
+    """The PLACED_ITEMS in this layout, as (element, box), most important
+    first: those that are visible and inside the Main map frame."""
+    by_name = {element.name: element for element in layout.listElements()}
+    items = []
+    for names in cfg.PLACED_ITEMS:
+        element = next((by_name[name] for name in names if name in by_name), None)
+        box = element_box(element, page) if element is not None else None
+        if box is not None and box.inside(frame_box):
+            items.append((element, box))
+    return items
+
+
+def place_items(layout, main_map, focus_layer):
+    """Move the PLACED_ITEMS (legend, Location map, marginalia) so they
+    don't cover the features of focus_layer, trying the corners of the Main
+    map frame in the order of PLACEMENT_CORNERS (see the config)."""
+    frames = layout.listElements("MAPFRAME_ELEMENT", MAIN)
+    if not frames:
+        print(f"  * cannot place the legend and marginalia: no '{MAIN}' frame")
+        return
+    frame = frames[0]
+    focus = focus_shape(main_map, focus_layer)
+    if focus is None:
+        print(f"  * cannot place the legend and marginalia: no features in '{focus_layer}'")
+        return
+    frame_box = element_box(frame)
+    page = Box(0, 0, layout.pageWidth, layout.pageHeight)
+    extent = frame.camera.getExtent()
+    to_page = 1 / MM_PER_PAGE_UNIT[layout.pageUnits]
+    gap = cfg.PLACEMENT_GAP_MM * to_page
+    clearance = cfg.PLACEMENT_CLEARANCE_MM * to_page
+
+    take_spares_out_of_groups(layout, page)
+    items = placed_items(layout, frame_box, page)
+    corners = {corner: [] for corner in cfg.PLACEMENT_CORNERS}  # corner: [(name, box)]
+    taken = []  # boxes of the items placed so far
+    for element, box in items:
+        inset = (min(box.left - frame_box.left, frame_box.right - box.right),
+                 min(box.bottom - frame_box.bottom, frame_box.top - box.top))
+        size = (box.width, box.height)
+        choice = None   # (corner, description, box)
+        least = None    # (covered area, corner, description, box)
+        for count in range(len(items)):
+            for corner, in_corner in corners.items():
+                if len(in_corner) != count:
+                    continue
+                for description, place in corner_places(corner, in_corner, size, inset,
+                                                        frame_box, gap):
+                    if not place.inside(frame_box) or any(
+                            place.grown(gap * 0.999).overlaps(other) for other in taken):
+                        continue
+                    area = covered_area(place.grown(clearance), focus, frame_box, extent)
+                    if area == 0:
+                        choice = (corner, description, place)
+                        break
+                    if least is None or area < least[0]:
+                        least = (area, corner, description, place)
+                if choice:
+                    break
+            if choice:
+                break
+
+        if choice is None and least is not None:
+            choice = least[1:]
+            print(f"  * {element.name}: no room clear of {focus_layer}; "
+                  f"put where it covers the least")
+        if choice is None:
+            print(f"  * {element.name}: no room for it; left where it is")
+            taken.append(box)
+            continue
+        corner, description, place = choice
+        element.elementPositionX += place.left - box.left
+        element.elementPositionY += place.bottom - box.bottom
+        corners[corner].append((element.name, place))
+        taken.append(place)
+        where = corner.replace("_", " ") + (f", {description}" if description else "")
+        print(f"  {element.name}: {where}")
+
+
 def build_map(map_spec, resolved, event, choices, language, paths):
     print(f"\n--- {map_spec.code}: {map_spec.title} ({cfg.LANGUAGE_NAMES[language.code]})")
     version = next_version(paths, map_spec.code)
@@ -1618,6 +1877,8 @@ def build_map(map_spec, resolved, event, choices, language, paths):
     update_text(layout, map_spec, version, event, language, sources, choices.main_projection,
                 base_name, paths)
     add_donor_logos(aprx, layout, event.donors(language.code), paths)
+    progress("placing the legend, Location map and marginalia")
+    place_items(layout, aprx.listMaps(MAIN)[0], focus_layer(map_spec))
     save_with_retry(aprx)
     progress("exporting the JPEG")
     layout.exportToJPEG(str(jpeg_file), resolution=event.jpeg_dpi)
