@@ -238,17 +238,7 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
      (picture of `Placeholder_donor_logo.*`) with the `donors` (`donors_ES`
      ...) logos from `event_description.json` (`add_donor_logos`: placeholder deleted, new
      pictures made in its group, sized from each image's shape with Pillow,
-     which ships with Pro). Then `place_items` (README "Keeping the legend
-     and marginalia off the country"; added Nov 2026 at the user's request):
-     the `PLACED_ITEMS` go in the Main frame's corners in turn, then next
-     to items already in a corner, clear of `MapSpec.focus` (default the
-     `FRAME_EXTENTS` Main layer). Page boxes become map polygons from the
-     frame's extent, tested with arcpy geometry (`disjoint`, `intersect`
-     area for the least-bad fallback). Group boxes count only visible,
-     on-page members; `take_spares_out_of_groups` first moves the
-     marginalia group's off-page spare donor logos to the layout's top
-     level, else the group background stretched towards them (seen once
-     as a ghost white box). Then export.
+     which ships with Pro). Then export.
   8. After the project is closed, `finish_project_file` edits its
      `GISProject.json` (the `.aprx` is a zip): `clean_project_items` drops
      tool/notebook history, broken and duplicate connections, and moves
@@ -358,9 +348,5 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
 - Since the scale bar, legend columns and group background were added, only
   `landscape_a3` has been run. Portrait layouts (two-column
   legend) and right/centre-anchored scale bars are untested.
-- Placement (Nov 2026) is tested on `landscape_a3` MA801 only: Venezuela
-  unchanged, Nepal moves legend, Location map, marginalia and scale bar.
-  "Adjacent" positions were read as along the frame's side, then along its
-  top/bottom; confirm with the user. Moved marginalia stays right-aligned.
 - Small admin 1 polygons are labelled as a numbered list placed by Pro
   (from the `.lyrx` label settings); on MA901 it sits partly over Colombia.

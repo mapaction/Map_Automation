@@ -480,32 +480,6 @@ GROUP_BACKGROUNDS = {
     "Marginalia: data source elements": 75,  # bottom right: map number ... GLIDE number
 }
 
-# --- Keeping the legend, Location map and marginalia off the country ---------
-# These layout items are moved so that they don't cover the map's focus
-# features (MapSpec.focus: the country, by default). Each is a list of
-# element names (the first found in the layout is used); most important
-# first, as the most important gets the first pick of the places. Items not
-# in the layout, or not inside the Main map frame (e.g. the A0 layouts'
-# marginalia below the map), are left alone.
-PLACED_ITEMS = [
-    ["Legend"],
-    ["Location map"],
-    ["Marginalia: data source elements"],
-    ["Marginalia: scale and north arrow", "Scale & North"],
-]
-# Corners of the Main map frame, best first. Each item goes in the first
-# empty corner where it is clear of the focus features. If there is none,
-# it goes next to the items already in a corner (corners with one item
-# first, then two, ...): along the side of the frame (e.g. above, for a
-# bottom corner), else along the top or bottom of the frame. If it fits
-# nowhere, it goes where it covers the least. An item keeps the distance
-# from the frame's edges that it has in the layout.
-PLACEMENT_CORNERS = ["top_left", "top_right", "bottom_right", "bottom_left"]
-# Space between the items and the focus features, and between two items
-# (mm on the page; their white backgrounds reach 1 to 2 mm beyond them).
-PLACEMENT_CLEARANCE_MM = 2
-PLACEMENT_GAP_MM = 4
-
 
 # --- Maps ---------------------------------------------------------------------
 
@@ -521,10 +495,6 @@ class MapSpec(NamedTuple):
                    is added to every map frame that has a LayerSpec for it.
     language    -- map language: a code in LANGUAGE_NAMES, e.g. "EN" or "ES".
                    None means English. See "Languages" above.
-    focus       -- a Main map layer (one of `layers`) whose features the
-                   legend, Location map and marginalia must not cover (see
-                   PLACED_ITEMS). None means the Main map's FRAME_EXTENTS
-                   layer: the affected country.
     """
     code: str
     output_name: str
@@ -532,7 +502,6 @@ class MapSpec(NamedTuple):
     summary: str
     layers: list
     language: str = None
-    focus: str = None
 
 
 # Location map layers shared by every reference map.

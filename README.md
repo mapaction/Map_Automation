@@ -19,10 +19,8 @@ few questions, then does the rest. For each map it:
    text boxes (one shared, partly transparent background for the
    bottom-right marginalia group), and puts the donors' logos in place of
    the layout's donor logo placeholder,
-5. moves the legend, Location map and marginalia so they don't cover the
-   country (see "Keeping the legend and marginalia off the country"),
-6. saves the project and exports a JPEG,
-7. tidies the project (removes clutter inherited from the template) and sets
+5. saves the project and exports a JPEG,
+6. tidies the project (removes clutter inherited from the template) and sets
    it to open with the Main map, Location map and layout as tabs, the maps at
    the same view as on the layout.
 
@@ -419,41 +417,6 @@ The test runs MA801 in English and MA901 in Spanish.
   and headings are hidden (layer names are config codes), except for layers
   given a heading in `LEGEND_HEADINGS`, e.g. "Elevation (m)" for the DEM.
 
-## Keeping the legend and marginalia off the country
-
-Each map has a **focus layer** (`MapSpec.focus`; by default the country
-polygon, `admn_ad0_py_all_thematic`). Once the legend, text and logos are
-filled in (so their sizes are final), these items are placed, most important
-first (`PLACED_ITEMS`): the legend, the Location map, the data source
-marginalia (bottom right in the layout), and the scale bar with the north
-arrow.
-
-1. Each item tries the **empty corners** of the Main map frame in turn: top
-   left, top right, bottom right, bottom left (`PLACEMENT_CORNERS`), and
-   takes the first where it is at least `PLACEMENT_CLEARANCE_MM` (2 mm)
-   from the focus features.
-2. If no empty corner is clear, it goes **next to the items already in a
-   corner**, trying corners with one item first, then two...: along the side
-   of the frame (below the items in a top corner, above those in a bottom
-   corner), else along the top or bottom of the frame, towards the middle.
-   Items are kept `PLACEMENT_GAP_MM` (4 mm) apart.
-3. If it fits nowhere, it goes where it covers the least, with a warning.
-
-Each item keeps its distance from the frame's edges as in the layout. When
-the layout's own arrangement is clear of the country (as in Venezuela),
-nothing moves. Nepal's legend touches the country in the top left, so the
-legend moves to the top right, the Location map to the bottom left, the
-marginalia below the legend and the scale bar to the top left. The run
-prints where each item went.
-
-The overlap test uses arcpy's own geometry: each item's rectangle on the
-page is turned into a polygon in the Main map's coordinates (from the
-frame's extent) and tested against the focus features, read in the same
-coordinates. Spare logos kept off the page inside the marginalia group are
-taken out of the group first, so the group's background doesn't stretch
-towards them. Items outside the Main map frame (e.g. the A0 layouts'
-marginalia below the map) are left alone.
-
 Outputs appear in:
 
 - `GIS/3_Mapping/33_Map_Projects/<map code>/` (the `.aprx` projects)
@@ -485,7 +448,6 @@ Everything you are likely to change is in `map_automation_pro_config.py`:
 | `SCALE_BAR_NAME`, `SCALE_BAR_MIN_WIDTH`, `SCALE_BAR_TEXT_SIZE_FACTOR`, `SCALE_BAR_UNIT_LABEL` | The scale bar: minimum width (fraction of the page), text size and unit label. |
 | `LEGEND_EXCLUDE`, `LEGEND_HEADINGS`, `LEGEND_COLUMNS_LANDSCAPE`, `LEGEND_COLUMNS_PORTRAIT` | Main map layers left out of the legend; headings shown for some layers; legend columns. |
 | `GROUP_BACKGROUNDS` | Layout groups that share one white background (with its opacity) instead of one per text box. |
-| `PLACED_ITEMS`, `PLACEMENT_CORNERS`, `PLACEMENT_CLEARANCE_MM`, `PLACEMENT_GAP_MM` | The layout items kept off the focus layer (most important first), the corners they try, and the space kept around them. See "Keeping the legend and marginalia off the country". |
 | `LAYERS`, `MAPS` | Every layer that can be used, and the map products made from them (each with its map language). A `LayerSpec` can hide the affected country (`exclude_affected_country`), show only it (`only_affected_country`, a field with the lower-case ISO3 code) or turn labels off (`labels=False`). A map's `layers` list is its drawing order, top first; the feather is on top. |
 
 Event details (GLIDE number, time zone, country language, contact email,
@@ -507,10 +469,7 @@ disclaimer, donor credit and donors in each map language, JPEG resolution) come 
 - MA002, MA003 and MA004 are defined but not tested yet.
 - Only `landscape_a3` has been tested since the scale bar,
   legend column and group background changes; the other layouts (including
-  portrait, with its two-column legend) have not. The placement of the
-  legend and marginalia is tested on `landscape_a3` for Venezuela (nothing
-  moves) and Nepal (three items move). The marginalia text stays
-  right-aligned wherever it goes.
+  portrait, with its two-column legend) have not.
 - Venezuela's admin 1 and 2 data only has Spanish names (`ADM1_ES`), so the
   English map's admin labels are in Spanish (the country language).
 - The Spanish translations in `TRANSLATIONS` and `SOURCE_NAMES` were written
