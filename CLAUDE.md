@@ -68,13 +68,18 @@ gone from the test copy (still in live; leave them). The base project is
 `arcpro_templates_automation.aprx` (was `..._test.aprx`), kept in the
 standard CMF because the script needs one; it is empty (no maps or
 layouts). On the user's branch `add-map-automation-notebook` of repo 3
-(commits `b455c66`, `24c1ec2`; not pushed) the changes from `master` are:
-that base project added; the notebook and
-`blank_template_for_running_Jupyter_automation.aprx` removed; and, at the
+(commits `b455c66`, `24c1ec2`, `634065c`, 12 Nov 2026, and `4e47ec2`;
+not pushed)
+the changes from `master` are:
+that base project added, with its maps and old layouts removed; the notebook and
+`blank_template_for_running_Jupyter_automation.aprx` removed; at the
 user's request, the A3 and tabloid layouts given a 5 mm taller disclaimer
 box (17 mm; the elements above it moved up 5 mm) and a 35 mm wide QR
 caption box as tall as the QR code (both edited as JSON, keeping Pro's
-formatting; nothing else changed). The
+formatting; nothing else changed); and the layer file renames (see
+"Known gaps"); and `.ipynb_checkpoints/` added to `.gitignore` (24 Nov
+2026; the old notebooks' leftover checkpoints were deleted). The base project is emptied but not tidied with
+`tools/clean_template.py` (see "Known gaps"). The
 test copy's layouts and base project come from repo 3, not live (not in
 the manifest). The 2025 layouts' maps keep 16 Myanmar layers from the
 project they were made in; `clear_imported_layers` removes them.
@@ -296,8 +301,8 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   itself exists).
 
 - Layer file names changed in the standard CMF (Nov 2026, user's rules;
-  README "Layer file names"), staged on branch `add-map-automation-notebook`,
-  not committed: renames (`port`→`por`, `lake`→`lak`, `eqsi`→`shk`,
+  README "Layer file names"), committed on branch
+  `add-map-automation-notebook` as `634065c` (not pushed): renames (`port`→`por`, `lake`→`lak`, `eqsi`→`shk`,
   `lcov`→`lnd`, `inset`→`location`, `tran_rrd_ln_osm`→`_all`, with the
   matching `3124_qgis/*.qlr`), four added from live Venezuela
   (`admn_ad0_py_all_location`/`_thematic` with labels switched to
@@ -306,9 +311,9 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   `tran_rrd_ln_all` was made a single symbol renderer (JSON edit); the
   QGIS railway style still classifies on `fclass`. Lakes stay two files
   (`phys_lak_py_natearth`, `phys_lak_py_osm`): the user reversed an `all`
-  merge because OSM's style filters on `fclass`. Not part of this: the
-  user's earlier, unstaged rename `stle_stl_pt_osm_cap .lyrx` (stray
-  space) → `stle_stl_pt_osm_cap.lyrx`. The live Venezuela copy (still
+  merge because OSM's style filters on `fclass`. The same commit includes
+  the user's rename `stle_stl_pt_osm_cap .lyrx` (stray space) →
+  `stle_stl_pt_osm_cap.lyrx`. The live Venezuela copy (still
   `lge-med`) breaks; the user accepted this.
 - MA002 to MA004 are configured but untested by request.
 - The choices in `tools/test_data/preferred_datasets.json` were picked by
