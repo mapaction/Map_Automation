@@ -42,8 +42,6 @@ LAYER_FILES = "GIS/3_Mapping/31_Resources/312_Layer_files/3121_arcpro/"
 LOCAL_CHANGES = {
     "2026-ven-001": {
         "event_description.json",                         # language es; English and _ES texts; donors listed
-        LAYER_FILES + "admn_adx_py_all_reference.lyrx",   # Bird / Navassa Island labels hidden
-        LAYER_FILES + "admn_adx_py_all_location.lyrx",    # Bird / Navassa Island labels hidden
     },
     "2026-moz-001": set(),
     "2026-npl-001": {

@@ -18,7 +18,7 @@ from typing import NamedTuple
 TEST_MODE = True
 
 # Map codes to build on this run. None builds every map in MAPS below.
-MAPS_TO_RUN = ["MA801"]
+MAPS_TO_RUN = ["MA801", "MA802"]
 # English and Spanish versions together. MA901 needs Spanish texts (_ES
 # fields) in event_description.json, e.g. in the Venezuela test copy, not
 # Nepal's or Mozambique's:
@@ -526,13 +526,25 @@ class MapSpec(NamedTuple):
                    is added to every map frame that has a LayerSpec for it.
     language    -- map language: a code in LANGUAGE_NAMES, e.g. "EN" or "ES".
                    None means English. See "Languages" above.
+
+    Instead of `layers`, a map can start from another map's layers and change
+    them (only the layers are taken from it, not the title or language):
+    layers_from   -- code of the other map, e.g. "MA801"
+    remove_layers -- its layers to leave out
+    add_layers    -- layers to add, each drawn directly above a layer already
+                     in the list: {"new layer": "layer it goes above"}. Several
+                     added above the same layer keep their order here, top first.
+    Layers are removed first, then added.
     """
     code: str
     output_name: str
     title: str
     summary: str
-    layers: list
+    layers: list = None
     language: str = None
+    layers_from: str = None
+    remove_layers: list = None
+    add_layers: dict = None
 
 
 # Location map layers shared by every reference map.
@@ -543,110 +555,48 @@ _LOCATION_LAYERS = [
     "admn_adx_py_all_location",
 ]
 
-# Layers of the country overview with admin 1 boundaries and topography,
-# shared by its language versions (MA801 English, MA901 Spanish) so they
-# stay the same.
-_COUNTRY_OVERVIEW_TOPO_LAYERS = [
-    "carto_fea_py_all",  # on top, so it fades everything outside the country
-    "stle_stl_pt_natearth_cap-city",
-    "tran_air_pt_ourairports_lrg-med",
-    "tran_por_pt_worldports",
-    "elev_cst_ln_all",
-    "admn_ad0_ln_all_reference",
-    "admn_ad1_ln_all_reference",
-    "phys_riv_ln_natearth",
-    "phys_lak_py_natearth",
-    "admn_adx_ln_all_reference",
-    "elev_dem_ras_all",
-    "elev_hsh_ras_all",
-    "admn_ad1_py_all_reference",
-    "admn_ad0_py_all_thematic",
-    "admn_adx_py_all_reference",
-] + _LOCATION_LAYERS
-
 MAPS = [
     MapSpec(
         code="MA801",
         output_name="country-overview-with-admin1-and-boundaries",
         title="Country overview with {admin1} and topography",
         summary="Country overview with topography displayed",
-        layers=_COUNTRY_OVERVIEW_TOPO_LAYERS,
+        layers=[
+            "carto_fea_py_all",  # on top, so it fades everything outside the country
+            "stle_stl_pt_natearth_cap-city",
+            "tran_air_pt_ourairports_lrg-med",
+            "tran_por_pt_worldports",
+            "elev_cst_ln_all",
+            "admn_ad0_ln_all_reference",
+            "admn_ad1_ln_all_reference",
+            "phys_riv_ln_natearth",
+            "phys_lak_py_natearth",
+            "admn_adx_ln_all_reference",
+            "elev_dem_ras_all",
+            "elev_hsh_ras_all",
+            "admn_ad1_py_all_reference",
+            "admn_ad0_py_all_thematic",
+            "admn_adx_py_all_reference",
+        ] + _LOCATION_LAYERS,
         language="EN",
     ),
+    # MA801 in Spanish
     MapSpec(
         code="MA901",
         output_name="country-overview-with-admin1-and-boundaries-ES",
         title="Panorama del país con {admin1} y topografía",
         summary="Panorama del país con la topografía",
-        layers=_COUNTRY_OVERVIEW_TOPO_LAYERS,
+        layers_from="MA801",
         language="ES",
     ),
+    # MA801 without the topography
     MapSpec(
-        code="MA002",
+        code="MA802",
         output_name="country-overview-with-admin1-boundaries",
-        title="Country Overview with {admin1}",
-        summary="Country overview with detail of Admin 1 boundaries and major cities",
-        layers=[
-            "carto_fea_py_all",  # on top, so it fades everything outside the country
-            "stle_stl_pt_natearth_cap-city",
-            "tran_air_pt_ourairports_lrg-med",
-            "tran_por_pt_worldports",
-            "elev_cst_ln_all",
-            "admn_ad0_ln_all_reference",
-            "admn_ad1_ln_all_reference",
-            "phys_riv_ln_natearth",
-            "phys_lak_py_natearth",
-            "admn_adx_ln_all_reference",
-            "admn_ad1_py_all_reference",
-            "admn_ad0_py_all_thematic",
-            "admn_adx_py_all_reference",
-        ] + _LOCATION_LAYERS,
-    ),
-    MapSpec(
-        code="MA003",
-        output_name="country-overview-with-admin2-boundaries-and-cities",
-        title="Country Overview with {admin2}",
-        summary="Country overview with detail of Admin 2 boundaries and major cities",
-        layers=[
-            "carto_fea_py_all",  # on top, so it fades everything outside the country
-            "stle_stl_pt_natearth_cap-city",
-            "tran_air_pt_ourairports_lrg-med",
-            "tran_por_pt_worldports",
-            "elev_cst_ln_all",
-            "admn_ad0_ln_all_reference",
-            "admn_ad1_ln_all_reference",
-            "admn_ad2_ln_all_reference",
-            "phys_riv_ln_natearth",
-            "phys_lak_py_natearth",
-            "admn_adx_ln_all_reference",
-            "admn_ad2_py_all_reference",
-            "admn_ad1_py_all_reference",
-            "admn_ad0_py_all_thematic",
-            "admn_adx_py_all_reference",
-        ] + _LOCATION_LAYERS,
-    ),
-    MapSpec(
-        code="MA004",
-        output_name="country-overview-with-transport",
-        title="Country Overview with Transport",
-        summary="Shows country overview with transport information such as airports and ports",
-        layers=[
-            "carto_fea_py_all",  # on top, so it fades everything outside the country
-            "stle_stl_pt_natearth_cap-city",
-            "tran_air_pt_ourairports_lrg-med",
-            "tran_por_pt_worldports",
-            "elev_cst_ln_all",
-            "tran_rds_ln_natearth",
-            "admn_ad0_ln_all_reference",
-            "admn_ad1_ln_all_reference",
-            "admn_ad2_ln_all_reference",
-            "phys_riv_ln_natearth",
-            "phys_lak_py_natearth",
-            "admn_adx_ln_all_reference",
-            "admn_ad2_py_all_reference",
-            "admn_ad1_py_all_reference",
-            "admn_ad0_py_all_thematic",
-            "admn_adx_py_all_reference",
-        ] + _LOCATION_LAYERS,
+        title="Country overview with {admin1}",
+        summary="Country overview with admin 1 boundaries",
+        layers_from="MA801",
+        remove_layers=["elev_dem_ras_all", "elev_hsh_ras_all"],
+        language="EN",
     ),
 ]

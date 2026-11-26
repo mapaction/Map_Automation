@@ -68,7 +68,7 @@ gone from the test copy (still in live; leave them). The base project is
 `arcpro_templates_automation.aprx` (was `..._test.aprx`), kept in the
 standard CMF because the script needs one; it is empty (no maps or
 layouts). On the user's branch `add-map-automation-notebook` of repo 3
-(commits `b455c66`, `24c1ec2`, `634065c`, 12 Nov 2026, and `4e47ec2`;
+(commits `b455c66`, `24c1ec2`, `634065c`, 12 Nov 2026, `4e47ec2` and `ff6b6bd`;
 not pushed)
 the changes from `master` are:
 that base project added, with its maps and old layouts removed; the notebook and
@@ -78,7 +78,10 @@ box (17 mm; the elements above it moved up 5 mm) and a 35 mm wide QR
 caption box as tall as the QR code (both edited as JSON, keeping Pro's
 formatting; nothing else changed); and the layer file renames (see
 "Known gaps"); and `.ipynb_checkpoints/` added to `.gitignore` (24 Nov
-2026; the old notebooks' leftover checkpoints were deleted). The base project is emptied but not tidied with
+2026; the old notebooks' leftover checkpoints were deleted). Then `ff6b6bd` (26 Nov 2026, user's
+decision): `admn_adx_py_all_reference` and `_location.lyrx` given the
+small-territory label rule (README "Layer file names"), formerly a Venezuela
+test copy edit. The base project is emptied but not tidied with
 `tools/clean_template.py` (see "Known gaps"). The
 test copy's layouts and base project come from repo 3, not live (not in
 the manifest). The 2025 layouts' maps keep 16 Myanmar layers from the
@@ -142,8 +145,10 @@ the folder is unzipped there and the symlinks are made by hand.
 
 The questions (projections, layout) are answered on stdin. For the
 standard test, pipe in the answers (UTM 19N, location map = same, layout 2 =
-`landscape_a3`); it builds the maps in `MAPS_TO_RUN` (MA801 English, MA901
-Spanish). `--test-datasets` answers the dataset questions from
+`landscape_a3`); it builds the maps in `MAPS_TO_RUN` (now MA801 and
+MA802, both English; MA901, Spanish, needs Venezuela's `_ES` texts). For
+Mozambique the answers are `"2", "36S", "0", "5"` (UTM 36S, `portrait_a3`).
+`--test-datasets` answers the dataset questions from
 `tools/test_data/preferred_datasets.json` (see "Data matching"):
 
 ```
@@ -159,8 +164,9 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   symlink inside the example project, not the repo root's file.
 - arcpy needs ArcGIS Pro signed in. "The Product License has not been
   initialized" means the user must sign in to Pro; ask them.
-- Each map takes about 60 seconds. `TEST_MODE` deletes MA* outputs first, so each
-  run gives `v01`. View the JPEG in
+- Each map takes about 60 seconds. `TEST_MODE` deletes all MA* outputs first
+  (not only the maps being built), so each run gives `v01`; to keep two
+  maps' JPEGs, build them in one run. View the JPEG in
   `GIS/3_Mapping/34_Map_Products_MapAction/MA901/v01/` to check the result.
 - To inspect a built `.aprx` (broken links, definition queries, labels,
   element text), use `arcpy.mp.ArcGISProject` in a throwaway script outside
@@ -325,7 +331,12 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   the user's rename `stle_stl_pt_osm_cap .lyrx` (stray space) →
   `stle_stl_pt_osm_cap.lyrx`. The live Venezuela copy (still
   `lge-med`) breaks; the user accepted this.
-- MA002 to MA004 are configured but untested by request.
+- MA002 to MA004 were removed (26 Nov 2026, user's request: stale; in git
+  history). MA802 (MA801 without the DEM and hillshade) replaced them;
+  run for Mozambique only. Maps can derive their layers from another map
+  (`layers_from`, `remove_layers`, `add_layers`), expanded into a full
+  `layers` list by `expand_layers` in `validate_config`, so the rest of the
+  script only sees `layers`.
 - The choices in `tools/test_data/preferred_datasets.json` were picked by
   Claude for testing (Mozambique's airports: undated `ourairports` file over
   the `_20260131` one; confirm with the user).

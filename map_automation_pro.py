@@ -622,15 +622,64 @@ def source_display_names(sources, language, paths):
 # Checks before building anything
 # =============================================================================
 
-def validate_config():
-    """Problems in the config that would make layers silently go missing."""
+def expand_layers(maps):
+    """The MapSpecs with layers_from, remove_layers and add_layers turned
+    into a full layers list. Returns (maps, problems)."""
+    by_code = {m.code: m for m in maps}
     problems = []
+    done = {}
+
+    def layers_of(map_spec, chain):
+        code = map_spec.code
+        if code in done:
+            return list(done[code])
+        if code in chain:
+            problems.append(f"{code}: layers_from goes round in a circle ({' -> '.join(chain + (code,))})")
+            return []
+        if map_spec.layers_from is None:
+            if map_spec.remove_layers or map_spec.add_layers:
+                problems.append(f"{code}: remove_layers and add_layers need layers_from")
+            if map_spec.layers is None:
+                problems.append(f"{code}: give either layers or layers_from")
+            layers = list(map_spec.layers or [])
+        else:
+            if map_spec.layers is not None:
+                problems.append(f"{code}: give either layers or layers_from, not both")
+            base = by_code.get(map_spec.layers_from)
+            if base is None:
+                problems.append(f"{code}: layers_from '{map_spec.layers_from}' is not defined in MAPS")
+                layers = []
+            else:
+                layers = layers_of(base, chain + (code,))
+            for name in map_spec.remove_layers or []:
+                if name in layers:
+                    layers.remove(name)
+                elif base is not None:
+                    problems.append(f"{code}: remove_layers: '{name}' is not in {base.code}'s layers")
+            for name, above in (map_spec.add_layers or {}).items():
+                if name in layers:
+                    problems.append(f"{code}: add_layers: '{name}' is already in the layers")
+                elif above not in layers:
+                    problems.append(f"{code}: add_layers: '{name}' should go above '{above}', "
+                                    "which is not in the layers")
+                else:
+                    layers.insert(layers.index(above), name)
+        done[code] = layers
+        return list(layers)
+
+    return [m._replace(layers=layers_of(m, ())) for m in maps], problems
+
+
+def validate_config():
+    """Problems in the config that would make layers silently go missing.
+    Returns (every map with its full layers list, problems)."""
+    all_maps, problems = expand_layers(cfg.MAPS)
     layers_by_frame = {}
     for spec in cfg.LAYERS:
         layers_by_frame.setdefault(spec.frame, set()).add(spec.layer)
     all_layers = set().union(*layers_by_frame.values())
 
-    for map_spec in cfg.MAPS:
+    for map_spec in all_maps:
         if map_spec.language and map_spec.language.strip().upper() not in cfg.LANGUAGE_NAMES:
             problems.append(f"{map_spec.code}: language '{map_spec.language}' is not in LANGUAGE_NAMES "
                             f"({', '.join(cfg.LANGUAGE_NAMES)})")
@@ -644,11 +693,11 @@ def validate_config():
         if layer not in layers_by_frame.get(frame, set()):
             problems.append(f"FRAME_EXTENTS: '{layer}' has no entry in LAYERS for '{frame}'")
 
-    codes = [m.code for m in cfg.MAPS]
+    codes = [m.code for m in all_maps]
     for code in cfg.MAPS_TO_RUN or []:
         if code not in codes:
             problems.append(f"MAPS_TO_RUN: '{code}' is not defined in MAPS")
-    return problems
+    return all_maps, problems
 
 
 def check_layer_files(specs, paths):
@@ -1853,7 +1902,7 @@ def start_run(project_folder=None, test_datasets=False):
     print(f"Country language {event.language or '(none)'}, GLIDE {event.glide}, "
           f"test mode {'ON' if cfg.TEST_MODE else 'off'}")
 
-    problems = validate_config()
+    all_maps, problems = validate_config()
     if problems:
         print("\nConfig problems:")
         for problem in problems:
@@ -1864,7 +1913,7 @@ def start_run(project_folder=None, test_datasets=False):
     if not template.is_file():
         raise SystemExit(f"Template not found: {template}")
 
-    maps = [m for m in cfg.MAPS if cfg.MAPS_TO_RUN is None or m.code in cfg.MAPS_TO_RUN]
+    maps = [m for m in all_maps if cfg.MAPS_TO_RUN is None or m.code in cfg.MAPS_TO_RUN]
     check_languages(maps, event)
     used_names = {name for m in maps for name in m.layers}
     specs = [s for s in cfg.LAYERS if s.layer in used_names]

@@ -214,7 +214,6 @@ and are never overwritten by the copy tool (`LOCAL_CHANGES` in it):
 | File | Change |
 |---|---|
 | `event_description.json` | `language_iso2` is `es` (the country language; the live file says `en`); disclaimer and donor credit translated to English; Spanish versions added (`default_disclaimer_text_ES`, `default_donor_credits_ES`, `donors_ES`); `donors` set to `["the United States"]` (the live file's list is empty, but its maps show the US flag). |
-| `312_Layer_files/3121_arcpro/admn_adx_py_all_reference.lyrx`, `admn_adx_py_all_location.lyrx` | The standard CMF's files, with Bird Island and Navassa Island not labelled. |
 | `32_Map_Templates/321_arcpro/*.pagx`, `arcpro_templates_automation.aprx` | From the standard CMF (not live): its 2025 layouts, with room made for the disclaimer and QR caption, and an empty base project. The base project is also tidied with `tools/clean_template.py`: old tool and notebook history and broken connections (to the project the template was made in) removed; default geodatabase and toolbox set to `GIS/6_Pro_Default_Files`. The script also tidies every project it makes, whatever the template. |
 
 In the Nepal test copy (Nov 2026), to simulate a better data scramble:
@@ -223,11 +222,6 @@ In the Nepal test copy (Nov 2026), to simulate a better data scramble:
 |---|---|
 | `211_elev/npl_elev_dem_ras_s0_srtm_pp_elevation90m.tif`, `npl_elev_hsh_ras_s0_srtm_pp_hillshade90m.tif` | Masked to Nepal's admin 0 polygon (`npl_admn_ad0_py_s1_ocha_pp.shp`) with GDAL, same grid, no resampling. The live files are already cut to Nepal but fill the rest of their rectangle with 0 and set no nodata, so the map drew a green 0 m rectangle around the country. Now 0 and everything outside the polygon is nodata (DEM -32768, 57 to 8,557 m: Everest's top cells fall just outside OCHA's polygon; hillshade 0), LZW. The DEM's `.aux.xml` (statistics of the old file) is removed from the test copy and its file list. |
 | `202_admn/npl_admn_ad0_ln_s1_ocha_pp.shp` to `npl_admn_ad3_ln_s1_ocha_pp.shp` (new) | Live has all boundary lines in one file, `npl_admn_ad_ln_s1_ocha_pp.shp` (2,315 lines, field `adm_level` 0 to 3), which no layer pattern matches. Split by `adm_level` with GDAL into one file per level (151, 183, 603 and 1,378 lines), all fields kept. Each level holds only its own lines (admin 1 doesn't repeat the country border), as in Venezuela's files. The combined file stays, as in live. Not in the copy tool's file list, so never overwritten or removed. |
-
-**Bird and Navassa Island labels.** The labels are hidden with
-`ROMNAM NOT IN ('Bird Island', 'Navassa Island')`. The ISO code alone can't
-be used: Bird Island's code is `VEN`, which would also hide the "Venezuela"
-label, and Navassa's is `UMI`, which it shares with other US islands.
 
 ## Layer file names
 
@@ -250,6 +244,13 @@ done in the standard CMF:
 - Railways have no styling attributes, so one file: `tran_rrd_ln_all` (the
   old OSM railway symbol, now drawn for every feature, not only those with
   `fclass` rail or narrow_gauge).
+- Small territories are not labelled (Nov 2026): the world admin 0 layers
+  (`admn_adx_py_all_reference`, `admn_adx_py_all_location`) have the label
+  rule `ROMNAM NOT IN ('Bird Island', 'Navassa Island', 'Bassas da India',
+  'Juan de Nova Island', 'Europa Island')`. Add to this list in the standard CMF when a
+  response finds another. Names, not ISO codes: Bird Island's code is
+  `VEN` (it would hide "Venezuela"), Navassa's `UMI` and the French
+  islands' `xFR` are shared with other territories.
 
 ## The feather (`carto_fea_py_all`)
 
@@ -402,7 +403,8 @@ Not translated: map name, the off-page metadata (product type, status,
 themes, scale, date, time zone...), and labels of non-admin layers (towns,
 neighbouring countries: these come from their own data fields).
 
-The test runs MA801 in English and MA901 in Spanish.
+The test runs MA801 and MA802 in English. MA901 (MA801 in Spanish) needs
+the `_ES` texts of the Venezuela test copy.
 
 ## Map scales, scale bar and legend
 
@@ -453,7 +455,7 @@ Everything you are likely to change is in `map_automation_pro_config.py`:
 | `GROUP_BACKGROUNDS` | Layout groups that share one white background (with its opacity) instead of one per text box. |
 | `FIT_TEXT_BOXES` | Text boxes made taller (upwards) when their text needs more lines; the elements above them in their layout group move up. |
 | `FIT_STRETCH_LAYERS` | Raster layers (the DEM) whose colour stretch and legend labels are fitted to the chosen data; the fitted layer file is saved next to the map's project. |
-| `LAYERS`, `MAPS` | Every layer that can be used, and the map products made from them (each with its map language). A `LayerSpec` can hide the affected country (`exclude_affected_country`), show only it (`only_affected_country`, a field with the lower-case ISO3 code) or turn labels off (`labels=False`). A map's `layers` list is its drawing order, top first; the feather is on top. |
+| `LAYERS`, `MAPS` | Every layer that can be used, and the map products made from them (each with its map language). A `LayerSpec` can hide the affected country (`exclude_affected_country`), show only it (`only_affected_country`, a field with the lower-case ISO3 code) or turn labels off (`labels=False`). A map's `layers` list is its drawing order, top first; the feather is on top. A map can instead take another map's layers with `layers_from` and change them with `remove_layers` and `add_layers` (each new layer drawn directly above a named one), e.g. MA802 is MA801 without the DEM and hillshade. |
 
 Event details (GLIDE number, time zone, country language, contact email,
 disclaimer, donor credit and donors in each map language, JPEG resolution) come from the project's
@@ -462,7 +464,9 @@ disclaimer, donor credit and donors in each map language, JPEG resolution) come 
 ## Current state
 
 - **MA801** (English) and **MA901** (the same map in Spanish) build cleanly
-  from the test data (about 60 seconds each).
+  from the test data (about 60 seconds each). **MA802** (country overview
+  with admin 1 boundaries: MA801 without the DEM and hillshade, so no
+  topography in the legend) builds for Mozambique (Nov 2026).
 - The script has only been run in the test copy so far. A run as a
   notebook inside ArcGIS Pro (in the live Venezuela project and the test
   copy) hung while building the first map, which is why it is a script
@@ -471,7 +475,6 @@ disclaimer, donor credit and donors in each map language, JPEG resolution) come 
   tabs are new; the tabs and tidying are checked with arcpy but not yet
   confirmed by opening the project in ArcGIS Pro.
 - The feather is not yet added to the Location map.
-- MA002, MA003 and MA004 are defined but not tested yet.
 - Only `landscape_a3` (Venezuela, Nepal) and `portrait_a3` (Mozambique)
   have been tested since the scale bar, legend column and group background
   changes; the other layouts have not.
