@@ -468,7 +468,8 @@ def data_source_of(dataset):
 def find_candidates(spec, event, paths):
     prefix = {"country": event.iso3, "world": cfg.WORLD_PREFIX, "region": "reg"}[spec.prefix]
     folder = paths.active_data / spec.folder
-    return sorted(p for p in folder.glob(prefix + spec.pattern) if p.is_file())
+    return sorted(p for p in folder.glob(prefix + spec.pattern)
+                  if p.is_file() and not p.stem.lower().endswith(cfg.CLIPPED_SUFFIX.lower()))
 
 
 def ask_user_to_choose(names, candidates):
@@ -672,6 +673,53 @@ def event_area(disaster_type, resolved, spatial_reference):
 
 
 # =============================================================================
+# Clipping data to the land (e.g. the shake map, which covers the sea too)
+# =============================================================================
+
+def land_spec():
+    """The LayerSpec whose data is the land (LAND_LAYER, Main map)."""
+    return next(s for s in cfg.LAYERS if s.layer == cfg.LAND_LAYER and s.frame == MAIN)
+
+
+def clip_to_land(dataset, land):
+    """A copy of `dataset` clipped to the polygons of `land`, next to it with
+    CLIPPED_SUFFIX added to its name. Returns the copy, or the dataset itself
+    (with a warning) if it can't be made."""
+    target = dataset.with_name(dataset.stem + cfg.CLIPPED_SUFFIX + dataset.suffix)
+    newest_input = max(dataset.stat().st_mtime, land.stat().st_mtime)
+    if not cfg.TEST_MODE and target.is_file() and target.stat().st_mtime >= newest_input:
+        print(f"  using the land-clipped copy {target.name} (newer than {dataset.name} and {land.name})")
+        return target
+    try:
+        extent = arcpy.Describe(str(dataset)).extent
+        with arcpy.EnvManager(overwriteOutput=True, extent=extent,
+                              outputMFlag="Disabled", outputZFlag="Disabled"):
+            arcpy.analysis.PairwiseClip(str(dataset), str(land), str(target))
+    except Exception as error:
+        if target.is_file():
+            print(f"  * could not remake {target.name} (in use?), using the existing file: {error}")
+            return target
+        print(f"  * could not clip {dataset.name} to the land, so the maps use it unclipped: {error}")
+        return dataset
+    print(f"  made {target.name}: {dataset.name} clipped to the land ({land.name})")
+    return target
+
+
+def clip_layers_to_land(resolved, land):
+    """Replace the data of the CLIP_TO_LAND layers in `resolved` with copies
+    clipped to the land (one copy per dataset)."""
+    clipped = {}
+    for spec, dataset in list(resolved.items()):
+        if spec.layer in cfg.CLIP_TO_LAND:
+            if land is None:
+                print(f"  * no land polygons ('{cfg.LAND_LAYER}') found, so '{spec.layer}' is not clipped")
+                return
+            if dataset not in clipped:
+                clipped[dataset] = clip_to_land(dataset, land)
+            resolved[spec] = clipped[dataset]
+
+
+# =============================================================================
 # The feather (fade outside the affected country)
 # =============================================================================
 
@@ -718,17 +766,29 @@ def make_feather(admin0, event, paths):
     return target
 
 
+def offset_effect(distance_pt):
+    """CIM offset effect; a negative distance moves a polygon's edge inwards,
+    which for the feather (the world with the country cut out) is away from
+    the country's border."""
+    offset = arcpy.cim.CreateCIMObjectFromClassName("CIMGeometricEffectOffset", "V3")
+    offset.method = "Rounded"
+    offset.option = "Accurate"
+    offset.offset = distance_pt
+    return offset
+
+
 def feather_symbol():
-    """Stacked white fills, each pulled further away from the country's
-    border, so the fade builds up gradually (see FEATHER_STEPS)."""
+    """Stacked white fills, one per FEATHER_STEPS, each pulled FEATHER_STEP_PT
+    further from the country's border. Where they overlap they add up, and
+    their opacities are chosen so the fade rises in equal steps, from
+    1/FEATHER_STEPS at the border to fully white: fill n (from 0) is
+    1/(FEATHER_STEPS - n) opaque, so the outermost is 100%. (Rings drawn as
+    strokes, tried in Dec 2026, left holes.)"""
+    steps = cfg.FEATHER_STEPS
     fills = []
-    for step in range(cfg.FEATHER_STEPS):
-        offset = arcpy.cim.CreateCIMObjectFromClassName("CIMGeometricEffectOffset", "V3")
-        offset.method = "Rounded"
-        offset.option = "Accurate"
-        offset.offset = -step * cfg.FEATHER_STEP_PT  # negative shrinks the mask, away from the border
-        fill = solid_fill([255, 255, 255, cfg.FEATHER_STEP_OPACITY])
-        fill.effects = [offset]
+    for step in range(steps):
+        fill = solid_fill([255, 255, 255, 100 / (steps - step)])
+        fill.effects = [offset_effect(-step * cfg.FEATHER_STEP_PT)]
         fills.append(fill)
     return polygon_symbol(fills)
 
@@ -891,6 +951,9 @@ def validate_config():
             elif area.layer not in map_spec.layers or area.layer not in layers_by_frame.get(MAIN, set()):
                 problems.append(f"{code}: its area comes from '{area.layer}' (EVENT_AREAS), which must "
                                 "be one of its layers, in the Main map")
+
+    if cfg.CLIP_TO_LAND and cfg.LAND_LAYER not in layers_by_frame.get(MAIN, set()):
+        problems.append(f"LAND_LAYER: '{cfg.LAND_LAYER}' has no entry in LAYERS for the Main map")
 
     for frame, (layer, _) in cfg.FRAME_EXTENTS.items():
         if layer not in layers_by_frame.get(frame, set()):
@@ -2246,14 +2309,24 @@ def set_languages(run, resolved):
 
 def find_data(run):
     """Find the dataset for each layer and, for choose_feature layers, the
-    feature to show (both may ask questions), and make the feather. This is
-    the first step that asks anything: the data chosen here (e.g. the shake
-    map) sets the area of "event" view maps, asked about with the layout.
+    feature to show (both may ask questions), then clip the CLIP_TO_LAND
+    layers' data to the land and make the feather. This is the first step
+    that asks anything: the data chosen here (e.g. the shake map) sets the
+    area of "event" view maps, asked about with the layout.
     Returns ({LayerSpec: dataset Path}, {layer name: ChosenFeature})."""
     print("Finding data")
     feather_specs = [s for s in run.specs if s.layer == cfg.FEATHER_LAYER]
-    resolved = resolve_datasets([s for s in run.specs if s not in feather_specs], run.event, run.paths,
-                                run.preferred_datasets)
+    to_resolve = [s for s in run.specs if s not in feather_specs]
+    clipping = any(s.layer in cfg.CLIP_TO_LAND for s in run.specs)
+    extra_land = clipping and not any(s.layer == cfg.LAND_LAYER for s in run.specs)
+    if extra_land:  # the land is needed for clipping, though no map shows it
+        to_resolve.append(land_spec())
+    resolved = resolve_datasets(to_resolve, run.event, run.paths, run.preferred_datasets)
+    if clipping:
+        land = next((d for s, d in resolved.items() if s.layer == cfg.LAND_LAYER), None)
+        if extra_land:
+            resolved.pop(land_spec(), None)
+        clip_layers_to_land(resolved, land)
     features = {}
     for spec, dataset in resolved.items():
         if spec.choose_feature and spec.layer not in features:

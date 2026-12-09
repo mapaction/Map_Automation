@@ -268,12 +268,14 @@ than both inputs; in testing mode it is always remade.
 The script also sets the feather's symbol itself, ignoring the layer file's.
 The standard `carto_fea_py_all.lyrx` was made for older feather data (rings
 around the country, each with an `xpar` transparency field), so it draws the
-toolbox's single polygon as solid white. The script instead uses the symbol
-based on the Venezuela response's maps: 21 stacked white fills at 15%
-opacity, each pulled 10 points further from the border, so the fade builds up
-gradually and is almost white about 70 mm from the border (the Venezuela maps
-used 5-point steps, half as wide). The numbers are `FEATHER_STEPS`,
-`FEATHER_STEP_PT` and `FEATHER_STEP_OPACITY` in the config.
+toolbox's single polygon as solid white. The script instead stacks 10 white
+fills, each pulled 10 points further from the border, with opacities chosen
+so the fade rises in equal steps: 10% at the border, 20% from 10 points out,
+and so on, the outermost fill being fully white from 90 points out. The fade
+is 100 points (about 35 mm) wide on the page, whatever the map's scale. The
+numbers are `FEATHER_STEPS` and `FEATHER_STEP_PT` in the config. (Until Dec
+2026 it was 21 fills at 15%, almost white after 200 points. Rings drawn as
+lines were tried instead of stacked fills, but left holes.)
 
 ## Donor logos
 
@@ -416,6 +418,19 @@ such as the Venezuela response's combined shake map (field `max`), is not
 coloured, and the script stops when working out the area, naming the
 fields the data has.
 
+USGS's shake map is a rectangle that covers the sea too. Once the shake
+data is chosen, the script **clips a copy of it to the land**: the world
+country polygons used for the neighbouring countries
+(`admn_adx_py_all_reference`'s data). The copy is saved next to the original
+with `_ocean_clipped` added to its name (e.g.
+`ven_evnt_shk_py_s3_usgs_pp_mi75_ocean_clipped.shp`), and the map uses it.
+An existing copy is reused if it is newer than both inputs (in testing mode
+it is always remade), and files ending in `_ocean_clipped` are never
+offered in the data question. Which layers are clipped, and to what, is set
+by `CLIP_TO_LAND`, `LAND_LAYER` and `CLIPPED_SUFFIX` in the config. (The
+live project's MA007 used the unclipped data, cut at Venezuela's border by
+ArcGIS Pro's map clipping instead: Map Properties > Clip Layers.)
+
 ## Languages
 
 Two languages are involved:
@@ -501,8 +516,9 @@ Everything you are likely to change is in `map_automation_pro_config.py`:
 | `ADMIN_LEVEL_NAMES` | What each country calls its admin levels (Venezuela: State / Estado, Municipality / Municipio, Parish / Parroquia), by language, for the admin boundaries in the legend. |
 | `TEMPLATE_FILE` | Base project each map starts from. |
 | `PRO_DEFAULT_FILES_FOLDER`, `DEFAULT_GEODATABASE`, `DEFAULT_TOOLBOX` | Default geodatabase and toolbox of each new project (the empty placeholders in `GIS/6_Pro_Default_Files`). |
+| `CLIP_TO_LAND`, `LAND_LAYER`, `CLIPPED_SUFFIX` | Layers whose data is clipped to the land (the shake map), the layer whose data is the land, and the suffix of the clipped copy's file name. |
 | `FEATHER_LAYER`, `FEATHER_BACKGROUND` | The feather layer, and the global background polygon its data is made from. |
-| `FEATHER_STEPS`, `FEATHER_STEP_PT`, `FEATHER_STEP_OPACITY` | The feather's fade: how many white fills, how far apart (points), and how opaque each is. |
+| `FEATHER_STEPS`, `FEATHER_STEP_PT` | The feather's fade: how many stacked white fills, and how far apart (points on the page). |
 | `PREFERRED_DATASETS` | Which dataset to use when several match a layer. Any other layer with several matches is asked about. |
 | `COUNTRY_NAME` | Country name on every map. `None` reads it from the admin 0 data, in the map language. |
 | `SOURCE_NAMES` | How data sources are written on the map, by language. English only where the project's `06_source.csv` lacks them (`naturalearth` → `Natural Earth`). |
@@ -538,6 +554,11 @@ disclaimer, donor credit and donors in each map language, JPEG resolution) come 
   tabs are new; the tabs and tidying are checked with arcpy but not yet
   confirmed by opening the project in ArcGIS Pro.
 - The feather is not yet added to the Location map.
+- Nice to have, later: where admin boundary segments meet, one segment's
+  wide casing can cover its neighbour's line. ArcGIS Pro's "symbol layer
+  drawing" fixes this, but it currently needs more graphics power than a
+  typical laptop has (the lines then don't draw at all), so it is left off.
+  Worth revisiting when machines or Pro's rendering improve.
 - Only `landscape_a3` (Venezuela, Nepal) and `portrait_a3` (Mozambique)
   have been tested since the scale bar, legend column and group background
   changes; the other layouts have not.

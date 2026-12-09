@@ -460,6 +460,19 @@ SCALE_BAR_MIN_WIDTH = 0.05
 SCALE_BAR_TEXT_SIZE_FACTOR = 2
 SCALE_BAR_UNIT_LABEL = "km"
 
+# --- Clipping to land -------------------------------------------------------
+# The data of these layers covers the sea too (USGS's shake map is a
+# rectangle), so after it is chosen the script clips a copy of it to the land:
+# the polygons of LAND_LAYER's data (the world's countries). The copy goes
+# next to the original, with CLIPPED_SUFFIX added to its name, e.g.
+#   ven_evnt_shk_py_s3_usgs_pp_mi75.shp -> ven_evnt_shk_py_s3_usgs_pp_mi75_ocean_clipped.shp
+# and the maps use it. An existing copy is reused if it is newer than both
+# inputs (in TEST_MODE it is always remade). Files already ending in
+# CLIPPED_SUFFIX are never offered as a layer's data, as they are made here.
+CLIP_TO_LAND = ["evnt_shk_py_usgs"]
+LAND_LAYER = "admn_adx_py_all_reference"
+CLIPPED_SUFFIX = "_ocean_clipped"
+
 # --- Feather (fades everything outside the affected country) -----------------
 # The feather layer's data is made fresh by the script, in the same way as
 # MapAction's Data Scramble toolbox (tool "2.1 Create Feather"): the admin 0
@@ -471,15 +484,14 @@ SCALE_BAR_UNIT_LABEL = "km"
 FEATHER_LAYER = "carto_fea_py_all"
 FEATHER_BACKGROUND = "207_carto/wrl_carto_ext_py_s0_esri_pp_globalBackground.shp"  # in 2_Active_Data
 
-# The feather's symbol replaces the layer file's: FEATHER_STEPS white fills,
-# each FEATHER_STEP_PT points further from the country's border and
-# FEATHER_STEP_OPACITY percent opaque. They add up, so the fade gets stronger
-# away from the border. 21 steps of 10 pt at 15%: almost white 200 pt, about
-# 70 mm, from the border. (The 2026-ven-001 response's maps used 5 pt steps,
-# half as wide.)
-FEATHER_STEPS = 21
+# The feather's symbol replaces the layer file's: FEATHER_STEPS stacked white
+# fills, each FEATHER_STEP_PT points (on the page, whatever the map's scale)
+# further from the country's border. Their opacities are set so the fade gets
+# stronger in equal steps away from the border; the outermost fill is 100%
+# opaque. 10 fills, 10 pt apart: 10% at the border, 20% from 10 pt ... and
+# white from 90 pt, so the fade is 100 pt (about 35 mm) wide.
+FEATHER_STEPS = 10
 FEATHER_STEP_PT = 10
-FEATHER_STEP_OPACITY = 15
 
 # --- Donor logos ----------------------------------------------------------------
 # The layout's donor logo placeholder (a picture of this file name, in

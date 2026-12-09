@@ -226,6 +226,17 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   (no hillshade: user's decision, Dec 2026, which also removed a per-map
   `layer_transparency` setting). Shake data must be USGS's
   `mi.shp` format (`PARAMVALUE`); `EVENT_AREAS` queries that field.
+  After the data is chosen, `clip_layers_to_land` (in `find_data`)
+  replaces the `CLIP_TO_LAND` layers' data with a copy `PairwiseClip`ped
+  to `LAND_LAYER`'s world polygons, saved next to it as
+  `<name>_ocean_clipped.shp` (user's request, Dec 2026; reused if newer
+  than both inputs, except in `TEST_MODE`). The land layer is resolved
+  even if no map in the run shows it. `find_candidates` never offers
+  `*_ocean_clipped` files. The live MA007 instead used unclipped data cut
+  by Pro's map clipping (Map Properties > Clip Layers: custom shape =
+  Venezuela, most layers excluded); its hand-made
+  `..._micombined_ocean_clipped.shp` (28 Jul) would be reused by a live run
+  choosing `micombined`.
   `point_layer_at` warns if a layer stays broken (it can't relink a layer
   file that points at a geodatabase: that's how the shake file's bad link
   was found).
@@ -233,8 +244,8 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   pick each map's version for the disaster type; resolve the datasets
   (layers with the same pattern share one question) and, for
   `choose_feature` layers (the epicentre), the feature to show (may ask
-  questions; the user asked for data questions first) and make the
-  feather; set each map's language and admin name fields
+  questions; the user asked for data questions first), clip the shake
+  data to land (`_ocean_clipped` copy) and make the feather; set each map's language and admin name fields
   (`set_languages`); ask the projections and a layout per view (each
   question shows its area's width/height ratio in the Main map
   projection); clear the old outputs in test mode (stops
@@ -320,8 +331,11 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
 - **Feather (`carto_fea_py_all`):** not globbed. `make_feather` erases the
   chosen admin 0 polygon from `FEATHER_BACKGROUND` (the Data Scramble
   toolbox's "2.1 Create Feather" logic) into `207_carto`, and `style_feather`
-  replaces the `.lyrx` symbol with stacked offset white fills (the live
-  response's symbol). The standard `.lyrx` expects old `xpar` ring data, so
+  replaces the `.lyrx` symbol with stacked offset white fills (page points),
+  fill n at 1/(steps - n) opacity so the fade rises linearly to a 100%
+  outer fill (Dec 2026, user's request: was 21 fills at 15% over 200 pt;
+  now 10 fills, 10 pt apart. Rings drawn as strokes were tried first, for
+  speed, but left holes: don't go back to them). The standard `.lyrx` expects old `xpar` ring data, so
   it is deliberately ignored. See README.md.
 - **Data naming:**
   `geoext_category_theme_geom_scale_source_permission_free`. The source is
@@ -378,7 +392,7 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   the `_20260131` one; confirm with the user).
 - The feather is not yet on the Location map (its `LayerSpec` is commented
   out). Its width was doubled in Nov 2026 (`FEATHER_STEP_PT` 5 to 10) at the
-  user's request.
+  user's request, then halved to 100 pt in Dec 2026.
 - The live `event_description.json` has `"donors": []`, so a live run would
   remove the logo placeholder rather than show the US flag its maps use.
   The test copy lists `"the United States"`. Tell the user before a live run.
@@ -418,7 +432,10 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   choices are USGS's shake map of the 7.5 earthquake (`..._mi75.shp`;
   the live MA007 used `..._micombined.shp`, field `max`, which the
   standard layer file doesn't colour) and the 7.5 epicentre (user's
-  choice). Standard CMF, Dec 2026 (user's request, `6c51626` on
+  choice). The live MA007's hillshade is
+  `211_elev/ven_elev_dem_ras_s1_gmted_pp_250m_utm19n_hlsdh.tif`, now
+  moved to `211_elev/TempStoreJupyter/`, so its link is broken; not in the
+  test copy (which has `ven_elev_hsh_ras_s1_gmted_pp_250m.tif`). Standard CMF, Dec 2026 (user's request, `6c51626` on
   `add-map-automation-notebook`, not pushed): `evnt_shk_py_usgs.lyrx` and `.qlr`
   classify on `PARAMVALUE` (were `gridcode`) and point at
   `../../../../2_Active_Data/213_evnt/iso_evnt_shk_py_s3_usgs_pp_mi.shp`
@@ -428,10 +445,20 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   Nov 2026). Only earthquakes have
   an `EVENT_AREAS` entry and an MA806. Its Location map is the national
   one (no event-area box beyond the layout's extent indicator). The shake
-  over the sea is faded by the feather. The Spanish MMI class names in
+  is clipped to land (see "Views and disaster types"). The Spanish MMI class names in
   `TRANSLATIONS` were written by Claude. The standard CMF's
   and Mozambique's `event_description.json` have no `hazard_category`
   (Venezuela's and Nepal's do: Earthquake, Flash Flood); without it no
   event maps are built.
+- **Nice to have, later:** admin line casings (wide lower stroke) cover
+  neighbouring segments' lines. Symbol layer drawing fixes that, but the
+  user found (9 Dec 2026) that turning it on exceeds their PC's GPU limit,
+  so the lines don't draw at all (same in Pro and in arcpy exports). Revisit
+  when machines or Pro's rendering can cope; don't turn it on until then.
+  What was tried: strokes given `primitiveName`s (`Line`, `Casing`) and the
+  layer's `symbolLayerDrawing` listing them, top first; the edit script
+  (rewrites Pro's JSON byte for byte) was a throwaway, easy to redo. Several
+  standard `.lyrx` (`admn_ad0/adx_ln_*`, `ad2`/`ad3` ...) already have the
+  setting on with names matching no stroke, which Pro ignores; leave them.
 - Small admin 1 polygons are labelled as a numbered list placed by Pro
   (from the `.lyrx` label settings); on MA901 it sits partly over Colombia.
