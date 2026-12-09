@@ -106,7 +106,6 @@ GIS/2_Active_Data/211_elev/ven_elev_cst_ln_s0_ine_pp_coastline.shx
 GIS/2_Active_Data/211_elev/ven_elev_dem_ras_s1_gmted_pp_250m.tif
 GIS/2_Active_Data/211_elev/ven_elev_dem_ras_s1_gmted_pp_250m.tif.aux.xml
 GIS/2_Active_Data/211_elev/ven_elev_hsh_ras_s1_gmted_pp_250m.tif
-GIS/2_Active_Data/211_elev/ven_elev_hsh_ras_s1_gmted_pp_250m.tif.aux.xml
 GIS/2_Active_Data/213_evnt/ven_evnt_epi_pt_s3_usgs_pp.cpg
 GIS/2_Active_Data/213_evnt/ven_evnt_epi_pt_s3_usgs_pp.dbf
 GIS/2_Active_Data/213_evnt/ven_evnt_epi_pt_s3_usgs_pp.prj

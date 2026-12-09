@@ -42,6 +42,7 @@ LAYER_FILES = "GIS/3_Mapping/31_Resources/312_Layer_files/3121_arcpro/"
 LOCAL_CHANGES = {
     "2026-ven-001": {
         "event_description.json",                         # language es; English and _ES texts; donors listed
+        "GIS/2_Active_Data/211_elev/ven_elev_hsh_ras_s1_gmted_pp_250m.tif",  # remade: multidirectional, generalised
     },
     "2026-moz-001": set(),
     "2026-npl-001": {

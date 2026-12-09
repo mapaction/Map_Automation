@@ -83,7 +83,9 @@ decision): `admn_adx_py_all_reference` and `_location.lyrx` given the
 small-territory label rule (README "Layer file names"), formerly a Venezuela
 test copy edit. Then `6c51626` (9 Dec 2026, user's request): the shake
 intensity `evnt_shk_py_usgs.lyrx` and `.qlr` standardised to USGS
-ShakeMap's format (see "Known gaps", MA806). The base project is emptied but not tidied with
+ShakeMap's format (see "Known gaps", MA806). Then `603bf5a` (9 Dec 2026,
+user's design): `elev_hsh_ras_all.lyrx` given Multiply blending and a fixed
+0-180 stretch (see "Known gaps", Hillshade). The base project is emptied but not tidied with
 `tools/clean_template.py` (see "Known gaps"). The
 test copy's layouts and base project come from repo 3, not live (not in
 the manifest). The 2025 layouts' maps keep 16 Myanmar layers from the
@@ -119,7 +121,10 @@ the folder is unzipped there and the symlinks are made by hand.
   only**, like Venezuela's), made the same way: data from live via the
   tool; `.pagx`, base project, `Default.tbx` and `MapActionDefault.gdb`
   from the standard CMF; base project tidied with `clean_template.py`;
-  `TEST_ENVIRONMENT.txt`; symlinks. Local edits, Nepal only (Nov 2026, user's request: what the data scramble should have done): DEM and hillshade masked to the country; boundary lines split into one file per admin level; what they lack
+  `TEST_ENVIRONMENT.txt`; symlinks. Venezuela's hillshade was remade
+  (Dec 2026, user's choice; README "Files deliberately different": live's
+  lacked a degrees-to-metres scale); a QGIS comparison project of the
+  candidates is on the user's Desktop (`ven_hillshade_demo`). Local edits, Nepal only (Nov 2026, user's request: what the data scramble should have done): DEM and hillshade masked to the country; boundary lines split into one file per admin level; what they lack
   (Mozambique's layer file names, large files left out) is in
   README.md. All layer files come from the standard CMF, not live. Steps in
   `cmf_examples/README.txt`.
@@ -374,7 +379,24 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   `ADM0_EN`, `admn_ad1_ln_all_location`, `tran_rds_ln_natearth_prim-sec`),
   `complete_symbology_list.txt` and `symbology_analysis.txt` deleted.
   `tran_rrd_ln_all` was made a single symbol renderer (JSON edit); the
-  QGIS railway style still classifies on `fclass`. Lakes stay two files
+  QGIS railway style still classifies on `fclass`.
+- Hillshade (Dec 2026, user's design): in MA801 `elev_hsh_ras_all` is
+  drawn **above** the DEM with Multiply blending, at 100% opacity; the DEM
+  keeps its layer file (30% transparent, auto-fitted stretch). The standard
+  CMF's `elev_hsh_ras_all.lyrx` was edited as JSON (Pro's formatting kept;
+  `603bf5a`, not pushed): `blendingMode` Multiply, `stretchType`
+  MinimumMaximum with a custom 0-180 range (was standard deviations n 2.5,
+  from statistics that could be the stored Bangladesh ones). 180 is flat
+  ground's value in a hillshade with the usual 45° sun (255 x sin 45°), so
+  with Multiply flat land is white (not darkened) and only shaded slopes
+  darken; it holds for hillshades made that way (Venezuela's new one;
+  Mozambique's and Nepal's live ones were made otherwise: user said leave
+  them). Copied to the
+  three test copies (the example zips on Google Drive don't have it yet,
+  nor Venezuela's new hillshade). Its `.qlr` twin is unchanged (0-254,
+  normal blend).
+  The user considered Pro's Shaded Relief renderer and dropped it: its
+  legend labels (0-255) can't be set. Lakes stay two files
   (`phys_lak_py_natearth`, `phys_lak_py_osm`): the user reversed an `all`
   merge because OSM's style filters on `fclass`. The same commit includes
   the user's rename `stle_stl_pt_osm_cap .lyrx` (stray space) →

@@ -685,8 +685,8 @@ MAPS = [
             "phys_riv_ln_natearth",
             "phys_lak_py_natearth",
             "admn_adx_ln_all_reference",
+            "elev_hsh_ras_all",  # multiply blend: shades the DEM and everything below
             "elev_dem_ras_all",
-            "elev_hsh_ras_all",
             "admn_ad1_py_all_reference",
             "admn_ad0_py_all_thematic",
             "admn_adx_py_all_reference",
