@@ -18,7 +18,7 @@ from typing import NamedTuple
 TEST_MODE = True
 
 # Map codes to build on this run. None builds every map in MAPS below.
-MAPS_TO_RUN = ["MA801", "MA802"]
+MAPS_TO_RUN = ["MA801", "MA802", "MA806"]
 # English and Spanish versions together. MA901 needs Spanish texts (_ES
 # fields) in event_description.json, e.g. in the Venezuela test copy, not
 # Nepal's or Mozambique's:
@@ -36,8 +36,20 @@ MAIN_MAP_PROJECTION = None
 LOCATION_MAP_PROJECTION = None
 
 # Layout: name of a .pagx file in <map_templates>/321_arcpro, without the
-# extension, e.g. "landscape_a3".
+# extension, e.g. "landscape_a3", for every map. Maps of different views
+# (see VIEWS below) cover areas of different shapes, so the question is asked
+# once per view; to set them separately, give one per view, e.g.
+# {"national": "portrait_a3", "event": "landscape_a3"}.
 LAYOUT = None
+
+
+# --- The disaster -------------------------------------------------------------
+
+# Type of disaster, e.g. "earthquake". Maps made for one type only (MapSpec
+# disaster_type below) are built for this type. None reads it from
+# hazard_category in event_description.json (e.g. "Earthquake"; upper or
+# lower case doesn't matter).
+DISASTER_TYPE = None
 
 
 # --- Languages ----------------------------------------------------------------
@@ -96,6 +108,18 @@ TRANSLATIONS = {
         "Secondary road": "Carretera secundaria",
         "Rail": "Ferrocarril",
         "Elevation (m)": "Elevación (m)",
+        # Earthquakes (Modified Mercalli Intensity classes)
+        "Shake intensity (MMI)": "Intensidad sísmica (MMI)",
+        "Epicentre (magnitude {mag})": "Epicentro (magnitud {mag})",
+        "I (Not Felt)": "I (No sentido)",
+        "II - III (Weak)": "II - III (Débil)",
+        "IV (Light)": "IV (Ligero)",
+        "V (Moderate)": "V (Moderado)",
+        "VI (Strong)": "VI (Fuerte)",
+        "VII (Very Strong)": "VII (Muy fuerte)",
+        "VIII (Severe)": "VIII (Severo)",
+        "IX (Violent)": "IX (Violento)",
+        "X+ (Extreme)": "X+ (Extremo)",
     },
 }
 
@@ -130,15 +154,18 @@ DEFAULT_TOOLBOX = "Default.tbx"
 # either way).
 WORLD_PREFIX = "wrl"
 
-# When a layer's file pattern matches several datasets, the one from this
-# source (6th part of the file name, e.g. ven_admn_ad0_py_s1_<ine>_pp...) wins.
-PREFERRED_SUPPLIER = "ine"
-
 # Fixed dataset choices for layers whose pattern matches several files.
-# Checked before PREFERRED_SUPPLIER. Anything still ambiguous is asked for
-# at the start of the run. Layer name: file name, e.g.
+# Any layer not listed here is asked about at the start of the run when
+# several files match. Layer name: file name, e.g.
 #   "admn_ad1_py_all_reference": "ven_admn_ad1_py_s1_ine_pp_state_fixGeom.shp",
 PREFERRED_DATASETS = {
+}
+
+# Fixed feature choices for layers that show one feature of their data (see
+# choose_feature in LayerSpec below), as a definition query. Checked before
+# asking. Layer name: query, e.g.
+#   "evnt_epi_pt_usgs": "id = 'us6000t7zp'",
+PREFERRED_FEATURES = {
 }
 
 # Country name shown on every map, whatever its language. None reads it from
@@ -289,6 +316,11 @@ class LayerSpec(NamedTuple):
     only_affected_country -- name of a field holding the lower-case ISO3 code
                (e.g. "iso3_lower"): show only the affected country's features
     labels  -- False turns the layer's labels off
+    choose_feature -- fields describing each feature (e.g. ("mag", "place")):
+               if the data has several features (passing the layer file's own
+               definition query), the user chooses one to show, or all. They
+               are listed by the first field, largest first. The chosen
+               feature's values can go in its legend label (LEGEND_LABELS).
     """
     layer: str
     pattern: str
@@ -298,6 +330,7 @@ class LayerSpec(NamedTuple):
     exclude_affected_country: bool = False
     only_affected_country: str = ""
     labels: bool = True
+    choose_feature: tuple = ()
 
 
 MAIN = "Main map"
@@ -318,27 +351,33 @@ LOCATION = "Location map"
 # goes in the Main map.
 #
 # Keep the patterns general (no supplier or country in them), so they work in
-# any response. If several files match, PREFERRED_DATASETS and
-# PREFERRED_SUPPLIER above choose, or the user is asked at the start of the run.
+# any response. If several files match, the user is asked which to use at
+# the start of the run (unless PREFERRED_DATASETS above says).
 LAYERS = [
     # Main map
     LayerSpec("admn_ad0_py_all_thematic", "_admn_ad0_py_*.shp", "202_admn", MAIN),
+    LayerSpec("evnt_epi_pt_usgs", "_evnt_epi_pt_*.shp", "213_evnt", MAIN,
+              choose_feature=("mag", "place")),
+    LayerSpec("evnt_shk_py_usgs", "_evnt_shk_py_*.shp", "213_evnt", MAIN),
     LayerSpec("stle_stl_pt_natearth_cap-city", "_stle_stl_pt_*_nat*earth*.shp", "229_stle", MAIN),
     LayerSpec("tran_air_pt_ourairports_lrg-med", "_tran_air_pt_*.shp", "232_tran", MAIN),
     LayerSpec("tran_por_pt_worldports", "_tran_por_pt_*.shp", "232_tran", MAIN,
               only_affected_country="iso3_lower", labels=False),
     LayerSpec("elev_cst_ln_all", "_elev_cst_ln_*.shp", "211_elev", MAIN),
     LayerSpec("admn_ad0_ln_all_reference", "_admn_ad0_ln_*.shp", "202_admn", MAIN),
+    LayerSpec("admn_ad0_ln_all_thematic", "_admn_ad0_ln_*.shp", "202_admn", MAIN),
     LayerSpec("tran_rds_ln_natearth", "_tran_rds_ln_*_nat*earth*.shp", "232_tran", MAIN),
     LayerSpec("tran_rds_ln_natearth_prim-sec", "_tran_rds_ln_*_nat*earth*.shp", "232_tran", MAIN),
     LayerSpec("tran_rrd_ln_all", "_tran_rrd_ln_*.shp", "232_tran", MAIN),
     LayerSpec("phys_riv_ln_natearth", "_phys_riv_ln_*_nat*earth*.shp", "221_phys", MAIN),
     LayerSpec("phys_lak_py_natearth", "_phys_lak_py_*_nat*earth*.shp", "221_phys", MAIN),
     LayerSpec("admn_ad1_ln_all_reference", "_admn_ad1_ln_*.shp", "202_admn", MAIN),
+    LayerSpec("admn_ad1_ln_all_thematic", "_admn_ad1_ln_*.shp", "202_admn", MAIN),
     LayerSpec("admn_ad2_ln_all_reference", "_admn_ad2_ln_*.shp", "202_admn", MAIN),
     LayerSpec("elev_dem_ras_all", "_elev_dem_ras_*.tif", "211_elev", MAIN),
     LayerSpec("elev_hsh_ras_all", "_elev_hsh_ras_*.tif", "211_elev", MAIN),
     LayerSpec("admn_ad1_py_all_reference", "_admn_ad1_py_*.shp", "202_admn", MAIN),
+    LayerSpec("admn_ad1_py_all_thematic", "_admn_ad1_py_*.shp", "202_admn", MAIN),
     LayerSpec("admn_ad2_py_all_reference", "_admn_ad2_py_*.shp", "202_admn", MAIN),
     LayerSpec("admn_adx_ln_all_reference", "_admn_ad[0x]_ln_*.shp", "202_admn", MAIN,
               prefix="world", exclude_affected_country=True),
@@ -360,9 +399,44 @@ LAYERS = [
               prefix="world", exclude_affected_country=True),
 ]
 
+# --- Views: the area each map shows -----------------------------------------
+# Each map (MapSpec view below) has a view, which sets the area its Main map
+# shows:
+#   "national" -- the whole affected country (FRAME_EXTENTS below);
+#   "event"    -- the area the disaster hit, worked out from the disaster's
+#                 data (EVENT_AREAS below, by disaster type).
+# The Location map is the same in both (FRAME_EXTENTS).
+VIEWS = ("national", "event")
+
+
+class EventArea(NamedTuple):
+    """How the area of an "event" view map is found, for one disaster type.
+
+    layer       -- the layer whose features give the area (one of the map's layers)
+    where       -- which of its features: a query on the layer's data
+    margin      -- space added on every side, as a fraction of the area's
+                   larger side (width or height)
+    description -- what the area is, for the layout question
+    """
+    layer: str
+    where: str
+    margin: float
+    description: str
+
+
+# Disaster type (lower case, as DISASTER_TYPE) -> how its area is found.
+EVENT_AREAS = {
+    # Shake intensity 6 or more: VI (Strong, yellow on the map) and above.
+    # PARAMVALUE is the intensity in USGS ShakeMap's polygons (mi.shp), which
+    # the standard layer file is classified on.
+    "earthquake": EventArea("evnt_shk_py_usgs", "PARAMVALUE >= 6", 0.05,
+                            "shake intensity VI (Strong) or more"),
+}
+
 # Each map frame is zoomed to the full extent of this layer, then its scale is
 # multiplied (the Location map shows a wider area than the country itself) and
-# rounded UP, so the layer is never clipped.
+# rounded UP, so the layer is never clipped. For "event" view maps the Main
+# map is zoomed to the event's area instead (EVENT_AREAS), then rounded up.
 FRAME_EXTENTS = {
     MAIN: ("admn_ad0_py_all_thematic", 1),
     LOCATION: ("admn_ad0_py_all_location", 2),
@@ -442,6 +516,7 @@ LEGEND_EXCLUDE = [
     "elev_hsh_ras_all",
     "admn_ad0_py_all_thematic",
     "admn_ad1_py_all_reference",
+    "admn_ad1_py_all_thematic",
     "admn_ad2_py_all_reference",
     "admn_adx_py_all_reference",
     "admn_adx_ln_all_reference",
@@ -492,7 +567,21 @@ FIT_STRETCH_LAYERS = ["elev_dem_ras_all"]
 # these layers, which show this heading above their symbols.
 LEGEND_HEADINGS = {
     "elev_dem_ras_all": "Elevation (m)",
+    "evnt_shk_py_usgs": "Shake intensity (MMI)",
 }
+
+# Legend labels for layers whose layer file's symbol has none (or the wrong
+# one). {field} is filled in from the feature chosen for the layer (see
+# choose_feature in LayerSpec), e.g. the epicentre's magnitude; without a
+# chosen feature, the brackets holding it are left out.
+LEGEND_LABELS = {
+    "admn_ad0_ln_all_thematic": "International",
+    "evnt_epi_pt_usgs": "Epicentre (magnitude {mag})",
+}
+
+# Layers whose legend only lists the classes seen on the map (e.g. not the
+# shake intensities outside the map's area).
+LEGEND_VISIBLE_CLASSES_ONLY = ["evnt_shk_py_usgs"]
 
 # Legend columns, by the shape of the layout's page.
 LEGEND_COLUMNS_LANDSCAPE = 1
@@ -526,15 +615,24 @@ class MapSpec(NamedTuple):
                    is added to every map frame that has a LayerSpec for it.
     language    -- map language: a code in LANGUAGE_NAMES, e.g. "EN" or "ES".
                    None means English. See "Languages" above.
+    view        -- the area the Main map shows: "national" (the country) or
+                   "event" (the area the disaster hit). See VIEWS above.
+    disaster_type -- build this map only for this type of disaster (lower case,
+                   e.g. "earthquake"; see DISASTER_TYPE). None: for every
+                   disaster. A map code can be given several times, once
+                   per disaster type, as each type's map differs.
 
     Instead of `layers`, a map can start from another map's layers and change
     them (only the layers are taken from it, not the title or language):
     layers_from   -- code of the other map, e.g. "MA801"
     remove_layers -- its layers to leave out
+    replace_layers -- its layers to swap for others in the same place:
+                     {"old layer": "new layer"}
     add_layers    -- layers to add, each drawn directly above a layer already
                      in the list: {"new layer": "layer it goes above"}. Several
                      added above the same layer keep their order here, top first.
-    Layers are removed first, then added.
+    Layers are removed first, then replaced, then added. layers_from takes
+    the other map made for the same disaster type, else the one for all types.
     """
     code: str
     output_name: str
@@ -545,6 +643,9 @@ class MapSpec(NamedTuple):
     layers_from: str = None
     remove_layers: list = None
     add_layers: dict = None
+    view: str = "national"
+    disaster_type: str = None
+    replace_layers: dict = None
 
 
 # Location map layers shared by every reference map.
@@ -597,6 +698,30 @@ MAPS = [
         summary="Country overview with admin 1 boundaries",
         layers_from="MA801",
         remove_layers=["elev_dem_ras_all", "elev_hsh_ras_all"],
+        language="EN",
+    ),
+    # Situation overview: the disaster itself, over the area it hit
+    # ("event" view). Each disaster type has its own MA806.
+    # Earthquake: MA802 with the shake map and epicentre, and
+    # the admin boundaries in the thematic style (grey, not the reference
+    # style's purple: on this map they are not the subject).
+    MapSpec(
+        code="MA806",
+        output_name="situation-overview-macroseismic-shakemap",
+        title="Macroseismic shakemap",
+        summary="Shake intensity of the earthquake (Modified Mercalli Intensity) and its epicentre",
+        view="event",
+        disaster_type="earthquake",
+        layers_from="MA802",
+        replace_layers={
+            "admn_ad0_ln_all_reference": "admn_ad0_ln_all_thematic",
+            "admn_ad1_ln_all_reference": "admn_ad1_ln_all_thematic",
+            "admn_ad1_py_all_reference": "admn_ad1_py_all_thematic",
+        },
+        add_layers={
+            "evnt_epi_pt_usgs": "carto_fea_py_all",  # on top, so never faded
+            "evnt_shk_py_usgs": "admn_ad1_py_all_thematic",  # 50% transparent, over the admin polygons
+        },
         language="EN",
     ),
 ]

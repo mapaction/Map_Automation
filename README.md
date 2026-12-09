@@ -11,8 +11,9 @@ few questions, then does the rest. For each map it:
    fades everything outside the country, is made fresh from the country's
    boundary (see below),
 3. sets the projections, label language and country filters (e.g. only the
-   country's own ports), zooms the Main and Location maps to tidy scales, and
-   sizes the scale bar,
+   country's own ports), zooms the Main map to the country or to the area
+   the disaster hit (see "Views and disaster types") and the Location map
+   to the region, at tidy scales, and sizes the scale bar,
 4. fills in the legend and the title, map number, GLIDE number, data sources,
    disclaimer and other text, in the map's language (see "Languages"), with
    white backgrounds behind the legend and
@@ -335,32 +336,85 @@ For testing, pipe in the answers to its questions (PowerShell):
 
 ```
 Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
-"2", "19N", "0", "2" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py --test-datasets
+"2", "19N", "0", "2", "2" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py --test-datasets
 ```
 
-`--test-datasets` (testing only) answers the "which dataset?" questions
-from `tools/test_data/preferred_datasets.json` in this repository, which
-holds a choice for each example project. Leave it out to be asked, as in a
-real response (`PREFERRED_DATASETS` in the config is empty). It only works
-in a project with a `TEST_ENVIRONMENT.txt` file.
+`--test-datasets` (testing only) answers the "which dataset?" and "which
+feature?" questions from `tools/test_data/preferred_datasets.json` in this
+repository, which holds the choices for each example project. Leave it out
+to be asked, as in a real response (`PREFERRED_DATASETS` and
+`PREFERRED_FEATURES` in the config are empty). It only works in a project
+with a `TEST_ENVIRONMENT.txt` file.
 
-It asks three questions:
+The questions, in order:
 
-1. **Main map projection:** ArcGIS Pro default (latitude/longitude, WGS
+1. **Data** (only where it isn't clear): which dataset to use when several
+   match a layer, and, for layers that show one feature of their data,
+   which one (e.g. Venezuela's epicentre file holds two earthquakes,
+   magnitude 7.5 and 7.2: choose one, or `0` for both). These come first,
+   as the data chosen (e.g. the shake map) sets the area of the disaster
+   maps, which the layout question needs.
+2. **Main map projection:** ArcGIS Pro default (latitude/longitude, WGS
    1984), a UTM zone (e.g. `19N`; the project's Data Scramble Sheet lists
    it), or an EPSG/ESRI code.
-2. **Location map projection:** the same options, plus `0` for "same as the
+3. **Location map projection:** the same options, plus `0` for "same as the
    Main map".
-3. **Layout:** one of the `.pagx` files in
+4. **Layout**, once for each view in the run (see "Views and disaster
+   types"): one of the `.pagx` files in
    `GIS/3_Mapping/32_Map_Templates/321_arcpro`: the standard CMF's 2025
-   layouts, `landscape_` or `portrait_` and `a0`, `a3` or `tabloid`. For
-   initial maps, choose a layout matching the country's shape; the script
-   says how wide the country is compared with its height. The layouts'
-   maps still hold layers from the project they were made in; the script
-   removes them.
+   layouts, `landscape_` or `portrait_` and `a0`, `a3` or `tabloid`.
+   Choose a layout matching the shape of the area the maps show; the script
+   says how wide it is compared with its height (the country for national
+   maps, the disaster's area for event maps). The layouts' maps still hold
+   layers from the project they were made in; the script removes them.
 
 For the Venezuela test: UTM `19N`, `0` (same as Main map), `2`
-(`landscape_a3`).
+(`landscape_a3`) for MA801 and MA802, `2` again for MA806. A run with no
+event map (e.g. Nepal, a flash flood, so MA806 is left out) has one layout
+question.
+
+## Views and disaster types
+
+Each map has a **view**, which sets the area its Main map shows
+(`view` in its `MapSpec`):
+
+- **national:** the whole affected country (MA801, MA802).
+- **event:** the area the disaster hit (MA806), worked out from the
+  disaster's data. How depends on the disaster type (`EVENT_AREAS` in the
+  config). For an **earthquake**: the shake map polygons with intensity 6
+  or more (VI, Strong: the yellow area and above on the map), clipped to
+  the country's admin 0 polygons (so shaking out at sea or across a border
+  doesn't widen the map), plus a margin of 5% of the area's larger side on
+  every side.
+
+The Location map shows the region in both.
+
+The **disaster type** comes from `hazard_category` in
+`event_description.json` (e.g. `Earthquake`), or `DISASTER_TYPE` in the
+config. The same map differs by disaster type (a shake map for an
+earthquake, a flood extent for a flood...), so a map code can have one
+`MapSpec` per type (`disaster_type`). A map is built in the version for
+the event's disaster type; a code with no version for it is left out, with
+a note. So far only MA806 for earthquakes exists.
+
+**MA806, "Macroseismic shakemap"** (situation overview, earthquake): MA802
+plus the shake intensity (`evnt_shk_py_usgs`, 50% transparent) and the
+epicentre (`evnt_epi_pt_usgs`, labelled in the legend with its magnitude). Its admin boundaries use the **thematic** style
+(grey lines) rather than the **reference** style (purple admin 1 lines):
+the reference style is for maps whose subject is the admin areas, the
+thematic style for maps about something else. (The live project's MA007
+shake map used the reference style.)
+
+The shake data must be in **USGS ShakeMap's format**: its intensity
+polygons (`mi.shp`, saved as e.g. `ven_evnt_shk_py_s3_usgs_pp_mi75.shp`),
+with the intensity in the field `PARAMVALUE`. The standard layer file
+(`evnt_shk_py_usgs.lyrx`, and its QGIS twin `evnt_shk_py_usgs.qlr`)
+classifies on that field and points at a shapefile in `213_evnt` (fixed in
+the standard CMF in Dec 2026: they were made from a 2023 Türkiye shake map
+in a file geodatabase, classified on `gridcode`). Data in another form,
+such as the Venezuela response's combined shake map (field `max`), is not
+coloured, and the script stops when working out the area, naming the
+fields the data has.
 
 ## Languages
 
@@ -403,14 +457,14 @@ Not translated: map name, the off-page metadata (product type, status,
 themes, scale, date, time zone...), and labels of non-admin layers (towns,
 neighbouring countries: these come from their own data fields).
 
-The test runs MA801 and MA802 in English. MA901 (MA801 in Spanish) needs
+The test runs MA801, MA802 and MA806 in English. MA901 (MA801 in Spanish) needs
 the `_ES` texts of the Venezuela test copy.
 
 ## Map scales, scale bar and legend
 
-- **Scales:** each map frame is zoomed to the country, then its scale is
-  multiplied (Location map: x2, to show the region) and **rounded up**, so the
-  country is never clipped. The rounding step grows with the scale: about a
+- **Scales:** each map frame is zoomed to the country (event maps' Main map:
+  to the disaster's area), then its scale is multiplied (Location map: x2,
+  to show the region) and **rounded up**, so the area is never clipped. The rounding step grows with the scale: about a
   twentieth of it, from the series 1, 2, 5, 10, 20, 50... (e.g. between
   1:100,000 and 1:1,000,000 the step is 5,000, 10,000, 20,000 or 50,000). A
   map is zoomed out by under 8%. The fitted and rounded scales are printed.
@@ -438,14 +492,18 @@ Everything you are likely to change is in `map_automation_pro_config.py`:
 |---|---|
 | `TEST_MODE` | `True` deletes all previous outputs of the script before each run. Only works where `TEST_ENVIRONMENT.txt` exists. Set to `False` for real use. |
 | `MAPS_TO_RUN` | Map codes to build, e.g. `["MA901"]`. `None` builds all. |
-| `MAIN_MAP_PROJECTION`, `LOCATION_MAP_PROJECTION`, `LAYOUT` | Answers to the start-up questions. `None` asks; e.g. `"UTM 19N"`, `"SAME"`, `"landscape_a3"` skip the question. |
+| `MAIN_MAP_PROJECTION`, `LOCATION_MAP_PROJECTION`, `LAYOUT` | Answers to the start-up questions. `None` asks; e.g. `"UTM 19N"`, `"SAME"`, `"landscape_a3"` skip the question. `LAYOUT` can also be set per view, e.g. `{"national": "portrait_a3", "event": "landscape_a3"}`. |
+| `DISASTER_TYPE` | The disaster type (e.g. `"earthquake"`). `None` reads `hazard_category` from `event_description.json`. |
+| `VIEWS`, `EVENT_AREAS` | The views maps can have, and how the area of an event map is found for each disaster type (layer, which features, margin). See "Views and disaster types". |
+| `PREFERRED_FEATURES` | For layers showing one feature of their data (e.g. one epicentre): the feature to show, as a query, instead of asking. |
+| `LEGEND_LABELS`, `LEGEND_VISIBLE_CLASSES_ONLY` | Legend labels for layers whose layer file has none (e.g. the epicentre, with its magnitude); layers whose legend lists only the classes on the map (the shake intensity). |
 | `LANGUAGE_NAMES`, `TRANSLATIONS` | Languages maps can be made in (with each one's own name), and translations of the fixed English text (legend labels, "Data Sources"...). See "Languages". |
 | `ADMIN_LEVEL_NAMES` | What each country calls its admin levels (Venezuela: State / Estado, Municipality / Municipio, Parish / Parroquia), by language, for the admin boundaries in the legend. |
 | `TEMPLATE_FILE` | Base project each map starts from. |
 | `PRO_DEFAULT_FILES_FOLDER`, `DEFAULT_GEODATABASE`, `DEFAULT_TOOLBOX` | Default geodatabase and toolbox of each new project (the empty placeholders in `GIS/6_Pro_Default_Files`). |
 | `FEATHER_LAYER`, `FEATHER_BACKGROUND` | The feather layer, and the global background polygon its data is made from. |
 | `FEATHER_STEPS`, `FEATHER_STEP_PT`, `FEATHER_STEP_OPACITY` | The feather's fade: how many white fills, how far apart (points), and how opaque each is. |
-| `PREFERRED_SUPPLIER`, `PREFERRED_DATASETS` | Which dataset to use when several match a layer. Anything still unclear is asked. |
+| `PREFERRED_DATASETS` | Which dataset to use when several match a layer. Any other layer with several matches is asked about. |
 | `COUNTRY_NAME` | Country name on every map. `None` reads it from the admin 0 data, in the map language. |
 | `SOURCE_NAMES` | How data sources are written on the map, by language. English only where the project's `06_source.csv` lacks them (`naturalearth` → `Natural Earth`). |
 | `LOGOS_SUBFOLDER`, `LOGO_PLACEHOLDER_IMAGE`, `LOGO_GAP_MM`, `DONOR_LOGOS` | Donor logos: where they are, the placeholder picture they replace, the space between them, and each donor's logo file or folder. |
@@ -455,7 +513,7 @@ Everything you are likely to change is in `map_automation_pro_config.py`:
 | `GROUP_BACKGROUNDS` | Layout groups that share one white background (with its opacity) instead of one per text box. |
 | `FIT_TEXT_BOXES` | Text boxes made taller (upwards) when their text needs more lines; the elements above them in their layout group move up. |
 | `FIT_STRETCH_LAYERS` | Raster layers (the DEM) whose colour stretch and legend labels are fitted to the chosen data; the fitted layer file is saved next to the map's project. |
-| `LAYERS`, `MAPS` | Every layer that can be used, and the map products made from them (each with its map language). A `LayerSpec` can hide the affected country (`exclude_affected_country`), show only it (`only_affected_country`, a field with the lower-case ISO3 code) or turn labels off (`labels=False`). A map's `layers` list is its drawing order, top first; the feather is on top. A map can instead take another map's layers with `layers_from` and change them with `remove_layers` and `add_layers` (each new layer drawn directly above a named one), e.g. MA802 is MA801 without the DEM and hillshade. |
+| `LAYERS`, `MAPS` | Every layer that can be used, and the map products made from them (each with its map language, view and, if only for one, disaster type). A `LayerSpec` can hide the affected country (`exclude_affected_country`), show only it (`only_affected_country`, a field with the lower-case ISO3 code), turn labels off (`labels=False`) or have the user choose one of its features (`choose_feature`, e.g. the epicentre). A map's `layers` list is its drawing order, top first; the feather is on top (the epicentre above it). A map can instead take another map's layers with `layers_from` and change them with `remove_layers`, `replace_layers` (swap one for another in its place) and `add_layers` (each new layer drawn directly above a named one), e.g. MA802 is MA801 without the DEM and hillshade. |
 
 Event details (GLIDE number, time zone, country language, contact email,
 disclaimer, donor credit and donors in each map language, JPEG resolution) come from the project's
@@ -467,6 +525,11 @@ disclaimer, donor credit and donors in each map language, JPEG resolution) come 
   from the test data (about 60 seconds each). **MA802** (country overview
   with admin 1 boundaries: MA801 without the DEM and hillshade, so no
   topography in the legend) builds for Mozambique (Nov 2026).
+- **MA806** (earthquake situation overview, "Macroseismic shakemap",
+  event view) builds for Venezuela (27 Nov 2026), on `landscape_a3` only,
+  with USGS's shake map and epicentre of the magnitude 7.5 earthquake. Other
+  disaster types have no MA806 yet. Its Location map is the same as the
+  national maps'.
 - The script has only been run in the test copy so far. A run as a
   notebook inside ArcGIS Pro (in the live Venezuela project and the test
   copy) hung while building the first map, which is why it is a script

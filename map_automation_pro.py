@@ -139,6 +139,12 @@ class ProjectPaths:
 LANGUAGE_FIELDS = ("default_disclaimer_text", "default_donor_credits", "donors")
 
 
+def disaster_type_name(text):
+    """A disaster type as the config writes it: lower case, single spaces
+    ('Flash  Flood' -> 'flash flood'). '' for none."""
+    return " ".join((text or "").split()).lower()
+
+
 @dataclass(frozen=True)
 class Event:
     """The fields of event_description.json that the maps use."""
@@ -148,6 +154,7 @@ class Event:
     time_zone: str
     language: str      # country language (language_iso2), upper case as in field names (ADM1_EN)
     jpeg_dpi: int
+    disaster_type: str  # lower case, e.g. "earthquake" (DISASTER_TYPE, else hazard_category); "" if unknown
     data: dict         # the whole file, for the fields in each map language
 
     @classmethod
@@ -160,6 +167,7 @@ class Event:
             time_zone=data.get("time_zone", ""),
             language=(data.get("language_iso2") or "").strip().upper(),
             jpeg_dpi=int(data.get("default_jpeg_res_dpi") or 300),
+            disaster_type=disaster_type_name(cfg.DISASTER_TYPE or data.get("hazard_category")),
             data=data,
         )
 
@@ -393,31 +401,45 @@ def describe_layout(pagx):
     return f"{pagx.stem}  ({shape}, {width:g} x {height:g} {unit})".replace(" )", ")")
 
 
-def country_shape_hint(admin0, spatial_reference):
-    """Sentence on how wide the country is compared with its height."""
+def shape_hint(area, extent):
+    """Sentence on how wide an area (e.g. 'the country') is compared with its
+    height, in the Main map projection (extent)."""
     try:
-        extent = arcpy.Describe(str(admin0)).extent.projectAs(spatial_reference)
         ratio = extent.width / extent.height
-    except Exception:
+    except (AttributeError, ZeroDivisionError):
         return ""
     shape = "landscape" if ratio >= 1 else "portrait"
-    return (f"In the Main map projection the country is {ratio:.2f} times as wide as it is "
+    return (f"In the Main map projection {area} is {ratio:.2f} times as wide as it is "
             f"tall, so a {shape} layout is likely to fit best.")
 
 
-def choose_layout(paths, hint):
+def country_extent(admin0, spatial_reference):
+    """The country's extent in the Main map projection, or None."""
+    try:
+        return arcpy.Describe(str(admin0)).extent.projectAs(spatial_reference)
+    except Exception:
+        return None
+
+
+VIEW_AREAS = {"national": "the whole country", "event": "the area the disaster hit"}
+
+
+def choose_layout(paths, view, codes, hint):
+    """The layout for the maps of one view (codes: their map codes)."""
     layouts = sorted(paths.templates.glob("*.pagx"))
     if not layouts:
         raise SystemExit(f"No .pagx layouts found in {paths.templates}")
 
-    if cfg.LAYOUT:
-        chosen = paths.templates / f"{cfg.LAYOUT}.pagx"
+    setting = cfg.LAYOUT.get(view) if isinstance(cfg.LAYOUT, dict) else cfg.LAYOUT
+    if setting:
+        chosen = paths.templates / f"{setting}.pagx"
         if not chosen.is_file():
-            raise SystemExit(f"LAYOUT = {cfg.LAYOUT!r}: {chosen.name} not found in {paths.templates}")
+            raise SystemExit(f"LAYOUT ({view}) = {setting!r}: {chosen.name} not found in {paths.templates}")
         return chosen
 
-    print("\nLayout (from the .pagx files in the templates folder).")
-    print("For initial maps, choose a layout that matches the shape (aspect ratio) of the country.")
+    print(f"\nLayout for {', '.join(codes)} ({view} view: {VIEW_AREAS.get(view, view)}), "
+          "from the .pagx files in the templates folder.")
+    print("Choose a layout that matches the shape (aspect ratio) of the area the map shows.")
     if hint:
         print(hint)
     for number, pagx in enumerate(layouts, 1):
@@ -449,52 +471,52 @@ def find_candidates(spec, event, paths):
     return sorted(p for p in folder.glob(prefix + spec.pattern) if p.is_file())
 
 
-def ask_user_to_choose(spec, candidates):
-    """Ask which dataset to use. Returns None (layer skipped) if no answer can be given."""
-    print(f"\nSeveral datasets match '{spec.layer}':")
+def ask_user_to_choose(names, candidates):
+    """Ask which dataset to use for the layers `names`. Returns None (layers
+    skipped) if no answer can be given."""
+    print(f"\nSeveral datasets match {', '.join(repr(n) for n in names)}:")
     for number, candidate in enumerate(candidates, 1):
         print(f"  {number}: {candidate.name}")
     print("  (add your choice to PREFERRED_DATASETS in the config to skip this question)")
     try:
         number = choose_number(f"Choose 1-{len(candidates)}: ", 1, len(candidates), "PREFERRED_DATASETS")
     except SystemExit:
-        print(f"  * no answer possible here, skipping '{spec.layer}'")
+        print(f"  * no answer possible here, skipping {', '.join(names)}")
         return None
     return candidates[number - 1]
 
 
-def choose_dataset(spec, candidates, preferred_datasets):
-    """Pick one dataset: the only match, else the configured choice
-    (preferred_datasets: layer name -> file name), else the preferred
-    supplier, else ask."""
+def choose_dataset(names, candidates, preferred_datasets):
+    """Pick one dataset for the layers `names` (which use the same files):
+    the only match, else the configured choice (preferred_datasets: layer
+    name -> file name, for any of them), else ask."""
     if len(candidates) <= 1:
         return candidates[0] if candidates else None
 
-    preferred = preferred_datasets.get(spec.layer, "").lower()
-    if preferred:
-        for candidate in candidates:
-            if candidate.name.lower() == preferred:
-                return candidate
-        print(f"  * PREFERRED_DATASETS entry for '{spec.layer}' ({preferred}) matches no dataset")
+    for name in names:
+        preferred = preferred_datasets.get(name, "").lower()
+        if preferred:
+            for candidate in candidates:
+                if candidate.name.lower() == preferred:
+                    return candidate
+            print(f"  * PREFERRED_DATASETS entry for '{name}' ({preferred}) matches no dataset")
 
-    from_supplier = [c for c in candidates if data_source_of(c) == cfg.PREFERRED_SUPPLIER]
-    if len(from_supplier) == 1:
-        return from_supplier[0]
-
-    return ask_user_to_choose(spec, candidates)
+    return ask_user_to_choose(names, candidates)
 
 
 def resolve_datasets(specs, event, paths, preferred_datasets):
     """Return {LayerSpec: dataset Path} for every spec that has data. Layers
-    using the same files share one choice, so nobody is asked twice."""
-    choices = {}
-    resolved = {}
+    using the same files (e.g. the reference and thematic styles of the
+    admin 1 polygons) share one choice, so nobody is asked twice."""
+    groups = {}
     for spec in specs:
-        key = (spec.layer, spec.prefix, spec.pattern, spec.folder)
-        if key not in choices:
-            choices[key] = choose_dataset(spec, find_candidates(spec, event, paths), preferred_datasets)
-        if choices[key] is not None:
-            resolved[spec] = choices[key]
+        groups.setdefault((spec.prefix, spec.pattern, spec.folder), []).append(spec)
+    resolved = {}
+    for group in groups.values():
+        names = list(dict.fromkeys(spec.layer for spec in group))
+        dataset = choose_dataset(names, find_candidates(group[0], event, paths), preferred_datasets)
+        if dataset is not None:
+            resolved.update({spec: dataset for spec in group})
     return resolved
 
 
@@ -504,6 +526,149 @@ def admin0_dataset(resolved):
         if spec.layer.startswith("admn_ad0_py") and dataset.suffix.lower() == ".shp":
             return dataset
     return None
+
+
+# =============================================================================
+# Choosing one feature to show (e.g. one of several epicentres)
+# =============================================================================
+
+@dataclass(frozen=True)
+class ChosenFeature:
+    """The feature of a layer's data that the maps show."""
+    where: str     # definition query showing only it
+    values: dict   # its choose_feature fields (config names) -> values, for LEGEND_LABELS
+
+
+def layer_file_query(layer_name, paths):
+    """The definition query saved in a layer file ('' if none)."""
+    try:
+        definition = json.loads((paths.layer_files / (layer_name + cfg.LAYER_FILE_EXT))
+                                .read_text(encoding="utf-8-sig"))["layerDefinitions"][0]
+        return (definition.get("featureTable") or {}).get("definitionExpression") or ""
+    except (OSError, ValueError, KeyError, IndexError):
+        return ""
+
+
+def field_names(dataset):
+    """{lower-case field name: field name} of a dataset."""
+    return {f.name.lower(): f.name for f in arcpy.ListFields(str(dataset))}
+
+
+def feature_rows(spec, dataset, where):
+    """[(object ID, {field: value})] of the dataset's features matching
+    `where`, for the spec's choose_feature fields that the data has."""
+    present = field_names(dataset)
+    fields = [(name, present[name.lower()]) for name in spec.choose_feature if name.lower() in present]
+    oid = arcpy.Describe(str(dataset)).OIDFieldName
+    with arcpy.da.SearchCursor(str(dataset), [oid] + [f for _, f in fields], where or None) as cursor:
+        return [(row[0], {name: value for (name, _), value in zip(fields, row[1:])}) for row in cursor]
+
+
+def format_value(value):
+    """A field value as text: 7.5, not 7.500000000000000."""
+    return f"{value:g}" if isinstance(value, float) else str(value)
+
+
+def choose_feature(spec, dataset, paths, preferred_features):
+    """Which feature of a choose_feature layer's data to show: a ChosenFeature,
+    or None for all of them. Only features passing the layer file's own
+    definition query are offered (e.g. 'mag > 7' for epicentres)."""
+    preset = preferred_features.get(spec.layer)
+    if preset:
+        try:
+            rows = feature_rows(spec, dataset, preset)
+        except RuntimeError as error:
+            raise SystemExit(f"PREFERRED_FEATURES entry for '{spec.layer}' ({preset}) does not work "
+                             f"on {dataset.name}: {error}")
+        if len(rows) != 1:
+            print(f"  * PREFERRED_FEATURES entry for '{spec.layer}' ({preset}) matches {len(rows)} "
+                  f"features of {dataset.name}, not one")
+        return ChosenFeature(preset, rows[0][1] if len(rows) == 1 else {})
+
+    query = layer_file_query(spec.layer, paths)
+    try:
+        rows = feature_rows(spec, dataset, query)
+    except RuntimeError:  # the layer file's query doesn't suit this data
+        query = ""
+        rows = feature_rows(spec, dataset, query)
+    if len(rows) <= 1:
+        return None
+    first = spec.choose_feature[0]
+    rows.sort(key=lambda row: (row[1].get(first) is not None, row[1].get(first)), reverse=True)
+
+    filtered = f" (those with {query}, as in the layer file)" if query else ""
+    print(f"\n{dataset.name} has {len(rows)} features{filtered}. Which should '{spec.layer}' show?")
+    print("  0: all of them")
+    for number, (_, values) in enumerate(rows, 1):
+        print(f"  {number}: " + ", ".join(f"{name} {format_value(value)}" for name, value in values.items()))
+    print("  (add your choice to PREFERRED_FEATURES in the config to skip this question)")
+    try:
+        number = choose_number(f"Choose 0-{len(rows)}: ", 0, len(rows), "PREFERRED_FEATURES")
+    except SystemExit:
+        print(f"  * no answer possible here, so '{spec.layer}' shows all of them")
+        return None
+    if number == 0:
+        return None
+    oid, values = rows[number - 1]
+    oid_field = arcpy.AddFieldDelimiters(str(dataset), arcpy.Describe(str(dataset)).OIDFieldName)
+    return ChosenFeature(f"{oid_field} = {oid}", values)
+
+
+# =============================================================================
+# The area an "event" view map shows
+# =============================================================================
+
+def country_shape(admin0, spatial_reference):
+    """The affected country's admin 0 polygons as one geometry, in the
+    given projection."""
+    with arcpy.da.SearchCursor(str(admin0), ["SHAPE@"], spatial_reference=spatial_reference) as cursor:
+        shapes = [shape for (shape,) in cursor if shape is not None]
+    if not shapes:
+        raise SystemExit(f"{admin0.name} has no polygons, so the area of the event maps can't be worked out.")
+    country = shapes[0]
+    for shape in shapes[1:]:
+        country = country.union(shape)
+    return country
+
+
+def event_area(disaster_type, resolved, spatial_reference):
+    """The extent (in the Main map projection) an "event" view map shows:
+    the EVENT_AREAS features of the disaster's data, clipped to the affected
+    country (admin 0 polygons), with a margin on every side. Stops the run
+    if it can't be worked out."""
+    area = cfg.EVENT_AREAS[disaster_type]
+    dataset = next((d for s, d in resolved.items() if s.layer == area.layer and s.frame == MAIN), None)
+    if dataset is None:
+        raise SystemExit(f"No data found for '{area.layer}', so the area of the {disaster_type} "
+                         "maps can't be worked out. Add the data, or leave those maps out of MAPS_TO_RUN.")
+    admin0 = admin0_dataset(resolved)
+    if admin0 is None:
+        raise SystemExit(f"No admin 0 polygons found for the country, so the area of the {disaster_type} "
+                         "maps can't be clipped to it.")
+    country = country_shape(admin0, spatial_reference)
+    where = area.where
+    try:
+        with arcpy.da.SearchCursor(str(dataset), ["SHAPE@"], where or None,
+                                   spatial_reference=spatial_reference) as cursor:
+            shapes = [shape for (shape,) in cursor if shape is not None]
+    except RuntimeError as error:
+        fields = ", ".join(field_names(dataset).values())
+        raise SystemExit(f"Could not select {where} in {dataset.name} ({error}), so the area of the "
+                         f"{disaster_type} maps can't be worked out. Its fields are: {fields}. The "
+                         f"layer file '{area.layer}' expects the standard format; choose other data "
+                         "for it.")
+    clipped = [shape.intersect(country, 4) for shape in shapes]  # 4: polygon result
+    extents = [shape.extent for shape in clipped if shape.area > 0]
+    if not extents:
+        raise SystemExit(f"No features of {dataset.name} with {where} are inside {admin0.name}, so the "
+                         f"area of the {disaster_type} maps can't be worked out.")
+    xmin, ymin = min(e.XMin for e in extents), min(e.YMin for e in extents)
+    xmax, ymax = max(e.XMax for e in extents), max(e.YMax for e in extents)
+    margin = area.margin * max(xmax - xmin, ymax - ymin)
+    print(f"  area of the {disaster_type} maps: {len(extents)} feature(s) of {dataset.name} with {where}, "
+          f"clipped to {admin0.name}, plus {area.margin:.0%} on every side")
+    return arcpy.Extent(xmin - margin, ymin - margin, xmax + margin, ymax + margin,
+                        spatial_reference=spatial_reference)
 
 
 # =============================================================================
@@ -622,30 +787,47 @@ def source_display_names(sources, language, paths):
 # Checks before building anything
 # =============================================================================
 
+def map_key(map_spec):
+    """What identifies a MapSpec: its code and disaster type (None: any)."""
+    return map_spec.code, disaster_type_name(map_spec.disaster_type) or None
+
+
+def map_label(map_spec):
+    """'MA806' or, for a map made for one disaster type, 'MA806 (earthquake)'."""
+    code, disaster_type = map_key(map_spec)
+    return f"{code} ({disaster_type})" if disaster_type else code
+
+
 def expand_layers(maps):
-    """The MapSpecs with layers_from, remove_layers and add_layers turned
-    into a full layers list. Returns (maps, problems)."""
-    by_code = {m.code: m for m in maps}
+    """The MapSpecs with layers_from, remove_layers, replace_layers and
+    add_layers turned into a full layers list. layers_from takes the map
+    made for the same disaster type, else the one for every type. Returns
+    (maps, problems)."""
+    by_key = {}
     problems = []
+    for map_spec in maps:
+        if map_key(map_spec) in by_key:
+            problems.append(f"{map_label(map_spec)}: defined twice in MAPS")
+        by_key.setdefault(map_key(map_spec), map_spec)
     done = {}
 
     def layers_of(map_spec, chain):
-        code = map_spec.code
-        if code in done:
-            return list(done[code])
+        key, code = map_key(map_spec), map_label(map_spec)
+        if key in done:
+            return list(done[key])
         if code in chain:
             problems.append(f"{code}: layers_from goes round in a circle ({' -> '.join(chain + (code,))})")
             return []
         if map_spec.layers_from is None:
-            if map_spec.remove_layers or map_spec.add_layers:
-                problems.append(f"{code}: remove_layers and add_layers need layers_from")
+            if map_spec.remove_layers or map_spec.replace_layers or map_spec.add_layers:
+                problems.append(f"{code}: remove_layers, replace_layers and add_layers need layers_from")
             if map_spec.layers is None:
                 problems.append(f"{code}: give either layers or layers_from")
             layers = list(map_spec.layers or [])
         else:
             if map_spec.layers is not None:
                 problems.append(f"{code}: give either layers or layers_from, not both")
-            base = by_code.get(map_spec.layers_from)
+            base = by_key.get((map_spec.layers_from, key[1])) or by_key.get((map_spec.layers_from, None))
             if base is None:
                 problems.append(f"{code}: layers_from '{map_spec.layers_from}' is not defined in MAPS")
                 layers = []
@@ -656,6 +838,14 @@ def expand_layers(maps):
                     layers.remove(name)
                 elif base is not None:
                     problems.append(f"{code}: remove_layers: '{name}' is not in {base.code}'s layers")
+            for old, new in (map_spec.replace_layers or {}).items():
+                if old not in layers:
+                    if base is not None:
+                        problems.append(f"{code}: replace_layers: '{old}' is not in {base.code}'s layers")
+                elif new in layers:
+                    problems.append(f"{code}: replace_layers: '{new}' is already in the layers")
+                else:
+                    layers[layers.index(old)] = new
             for name, above in (map_spec.add_layers or {}).items():
                 if name in layers:
                     problems.append(f"{code}: add_layers: '{name}' is already in the layers")
@@ -664,7 +854,7 @@ def expand_layers(maps):
                                     "which is not in the layers")
                 else:
                     layers.insert(layers.index(above), name)
-        done[code] = layers
+        done[key] = layers
         return list(layers)
 
     return [m._replace(layers=layers_of(m, ())) for m in maps], problems
@@ -680,14 +870,27 @@ def validate_config():
     all_layers = set().union(*layers_by_frame.values())
 
     for map_spec in all_maps:
+        code = map_label(map_spec)
         if map_spec.language and map_spec.language.strip().upper() not in cfg.LANGUAGE_NAMES:
-            problems.append(f"{map_spec.code}: language '{map_spec.language}' is not in LANGUAGE_NAMES "
+            problems.append(f"{code}: language '{map_spec.language}' is not in LANGUAGE_NAMES "
                             f"({', '.join(cfg.LANGUAGE_NAMES)})")
         for name in map_spec.layers:
             if name.lower().endswith((".lyrx", ".lyr")):
-                problems.append(f"{map_spec.code}: '{name}' must not include the file extension")
+                problems.append(f"{code}: '{name}' must not include the file extension")
             elif name not in all_layers:
-                problems.append(f"{map_spec.code}: '{name}' has no entry in LAYERS")
+                problems.append(f"{code}: '{name}' has no entry in LAYERS")
+        if map_spec.view not in cfg.VIEWS:
+            problems.append(f"{code}: view '{map_spec.view}' is not in VIEWS ({', '.join(cfg.VIEWS)})")
+        elif map_spec.view == "event":
+            disaster_type = map_key(map_spec)[1]
+            area = cfg.EVENT_AREAS.get(disaster_type)
+            if disaster_type is None:
+                problems.append(f"{code}: an 'event' view map needs a disaster_type")
+            elif area is None:
+                problems.append(f"{code}: no EVENT_AREAS entry for '{disaster_type}'")
+            elif area.layer not in map_spec.layers or area.layer not in layers_by_frame.get(MAIN, set()):
+                problems.append(f"{code}: its area comes from '{area.layer}' (EVENT_AREAS), which must "
+                                "be one of its layers, in the Main map")
 
     for frame, (layer, _) in cfg.FRAME_EXTENTS.items():
         if layer not in layers_by_frame.get(frame, set()):
@@ -779,7 +982,9 @@ def untranslated_text(map_spec, language, paths):
     from ADMIN_LEVEL_NAMES are skipped."""
     missing = set()
     for name in legend_layers(map_spec):
-        if name not in language.level_names:
+        if name in cfg.LEGEND_LABELS and name not in language.level_names:
+            translate(cfg.LEGEND_LABELS[name], language.code, missing)
+        elif name not in language.level_names:
             for label in lyrx_legend_labels(paths.layer_files / (name + cfg.LAYER_FILE_EXT)):
                 translate(label, language.code, missing)
         if name in cfg.LEGEND_HEADINGS:
@@ -831,7 +1036,9 @@ def add_layer(map_obj, layer_file, name):
 
 
 def point_layer_at(layer, dataset):
-    """Repoint a layer at a shapefile or raster in a folder workspace."""
+    """Repoint a layer at a shapefile or raster in a folder workspace (the
+    layer file must point at the same kind of data). Warns if the layer is
+    still broken afterwards."""
     if not layer.supports("DATASOURCE"):
         return
     current = layer.connectionProperties
@@ -843,6 +1050,9 @@ def point_layer_at(layer, dataset):
         layer.updateConnectionProperties(current, new)
     except Exception as error:
         print(f"  * could not link {layer.name} to {dataset.name}: {error}")
+        return
+    if layer.isBroken:
+        print(f"  * could not link {layer.name} to {dataset.name}: the layer is still broken")
 
 
 def set_label_language(layer, label_fields):
@@ -922,11 +1132,26 @@ def all_elements(elements):
             yield from all_elements(element.elements)
 
 
-def fill_legend(layout, main_map, language):
+def legend_label(name, language, features):
+    """A LEGEND_LABELS label in the map language, with the {field} values of
+    the feature chosen for the layer (features: layer name -> ChosenFeature).
+    Without them, the brackets holding the {field} are left out."""
+    text = translate(cfg.LEGEND_LABELS[name], language)
+    chosen = features.get(name)
+    values = chosen.values if chosen else {}
+    text = re.sub(r"\{(\w+)\}", lambda m: format_value(values[m.group(1)]) if values.get(m.group(1))
+                  is not None else m.group(0), text)
+    text = re.sub(r"\s*\([^()]*\{\w+\}[^()]*\)", "", text)
+    return re.sub(r"\{\w+\}", "", text).strip()
+
+
+def fill_legend(layout, main_map, language, features):
     """List the Main map's layers in the layout's legend, in drawing order,
     except those in LEGEND_EXCLUDE, with their labels in the map language
     (a MapLanguage). Admin boundaries are labelled with the country's name
-    for the level (ADMIN_LEVEL_NAMES)."""
+    for the level (ADMIN_LEVEL_NAMES); LEGEND_LABELS layers with their label
+    there, filled in from the chosen feature (features: layer name ->
+    ChosenFeature)."""
     legends = layout.listElements("LEGEND_ELEMENT")
     if not legends:
         print("  * this layout has no legend")
@@ -939,11 +1164,19 @@ def fill_legend(layout, main_map, language):
         if layer.name not in cfg.LEGEND_EXCLUDE and not layer.isGroupLayer:
             if layer.name in language.level_names:
                 set_symbol_label(layer, language.level_names[layer.name])
+            elif layer.name in cfg.LEGEND_LABELS:
+                set_symbol_label(layer, legend_label(layer.name, language.code, features))
             else:
                 translate_symbol_labels(layer, language.code)
             legend.addItem(layer, "BOTTOM")
             if layer.name in cfg.LEGEND_HEADINGS:
                 set_legend_heading(layer, translate(cfg.LEGEND_HEADINGS[layer.name], language.code))
+    for item in legend.items:
+        if item.name in cfg.LEGEND_VISIBLE_CLASSES_ONLY:
+            try:
+                item.showVisibleFeatures = True
+            except Exception as error:
+                print(f"  * could not limit the legend of {item.name} to the classes on the map: {error}")
 
 
 def set_symbol_label(layer, text):
@@ -1317,9 +1550,11 @@ def add_donor_logos(aprx, layout, donors, paths):
 class RunChoices:
     """Everything decided once at the start and used for every map."""
     template: Path
-    layout: Path            # .pagx file
+    layouts: dict           # view ("national", "event") -> .pagx file
     main_projection: object  # arcpy.SpatialReference
     location_projection: object
+    event_extent: object    # arcpy.Extent the "event" view maps show (None if none run)
+    features: dict          # layer name -> ChosenFeature (see choose_features)
 
 
 def next_version(paths, map_code):
@@ -1499,7 +1734,9 @@ def finish_maps(aprx, map_spec, resolved, event, choices, language):
                 except Exception as error:
                     print(f"  * could not set label language on {layer.name}: {error}")
                 if layer.supports("DEFINITIONQUERY"):
-                    if spec.exclude_affected_country:
+                    if spec.layer in choices.features:
+                        layer.definitionQuery = choices.features[spec.layer].where
+                    elif spec.exclude_affected_country:
                         # ISO3CD holds a country code (VEN) or, for boundary lines, a pair (COL_VEN).
                         layer.definitionQuery = f"ISO3CD NOT LIKE '%{event.iso3.upper()}%'"
                     elif spec.only_affected_country:
@@ -1726,27 +1963,34 @@ def round_scale_up(scale, fraction=None):
     return math.ceil(scale / step) * step, step
 
 
-def zoom_frames(aprx, layout):
+def zoom_frames(aprx, layout, main_extent=None):
     """Zoom each map frame to its extent layer (see FRAME_EXTENTS), then
-    multiply its scale and round it up (see round_scale_up)."""
+    multiply its scale and round it up (see round_scale_up). main_extent
+    (an "event" view map's area, in the Main map projection) replaces the
+    Main map's extent layer."""
     for frame_name, (layer_name, multiplier) in cfg.FRAME_EXTENTS.items():
         frames = layout.listElements("MAPFRAME_ELEMENT", frame_name)
-        maps = aprx.listMaps(frame_name)
-        layers = maps[0].listLayers(layer_name) if maps else []
+        use_area = frame_name == MAIN and main_extent is not None
+        target = "the disaster's area" if use_area else layer_name
+        if use_area:
+            layers, multiplier = [None], 1
+        else:
+            maps = aprx.listMaps(frame_name)
+            layers = maps[0].listLayers(layer_name) if maps else []
         if not frames or not layers:
             print(f"  * cannot zoom '{frame_name}': frame or layer '{layer_name}' not found")
             continue
         frame = frames[0]
         try:
-            frame.camera.setExtent(frame.getLayerExtent(layers[0], False))
+            frame.camera.setExtent(main_extent if use_area else frame.getLayerExtent(layers[0], False))
             fitted = frame.camera.scale
             rounded, step = round_scale_up(fitted * multiplier)
             frame.camera.scale = rounded
             times = f" x {multiplier} = 1:{fitted * multiplier:,.0f}" if multiplier != 1 else ""
-            print(f"  {frame_name} scale: fitted 1:{fitted:,.0f}{times}, "
+            print(f"  {frame_name} scale: fitted to {target} 1:{fitted:,.0f}{times}, "
                   f"rounded up (step {step:,}) to 1:{rounded:,}")
         except Exception as error:
-            print(f"  * could not zoom '{frame_name}' to {layer_name}: {error}")
+            print(f"  * could not zoom '{frame_name}' to {target}: {error}")
 
 
 MM_PER_PAGE_UNIT = {"MILLIMETER": 1, "CENTIMETER": 10, "INCH": 25.4, "POINT": 25.4 / 72}
@@ -1804,7 +2048,7 @@ def build_map(map_spec, resolved, event, choices, language, paths):
     jpeg_file = paths.map_exports / map_spec.code / version / f"{base_name}.jpg"
     jpeg_file.parent.mkdir(parents=True, exist_ok=True)
 
-    create_project(choices.template, choices.layout, project_file, paths)
+    create_project(choices.template, choices.layouts[map_spec.view], project_file, paths)
 
     # 1. Add the layers, save, and close the project.
     progress("adding the layers")
@@ -1819,10 +2063,10 @@ def build_map(map_spec, resolved, event, choices, language, paths):
     aprx = arcpy.mp.ArcGISProject(str(project_file))
     finish_maps(aprx, map_spec, resolved, event, choices, language)
     layout = aprx.listLayouts()[0]
-    zoom_frames(aprx, layout)
+    zoom_frames(aprx, layout, choices.event_extent if map_spec.view == "event" else None)
     fit_scale_bar(layout)
     progress("filling in the legend, styling and text")
-    fill_legend(layout, aprx.listMaps(MAIN)[0], language)
+    fill_legend(layout, aprx.listMaps(MAIN)[0], language, choices.features)
     style_layout(layout)
     update_text(layout, map_spec, version, event, language, sources, choices.main_projection,
                 base_name, paths)
@@ -1863,6 +2107,7 @@ class Run:
     specs: list       # LayerSpecs those maps use
     started: float    # time.time() at the start
     preferred_datasets: dict  # layer name -> file name (PREFERRED_DATASETS)
+    preferred_features: dict  # layer name -> definition query (PREFERRED_FEATURES)
 
 
 # Testing only: dataset choices for the example projects, kept in the
@@ -1871,8 +2116,9 @@ TEST_DATASETS_FILE = Path(__file__).resolve().parent / "tools" / "test_data" / "
 
 
 def test_dataset_choices(root):
-    """The example project's dataset choices from TEST_DATASETS_FILE (for
-    --test-datasets). Only in a test copy of a project."""
+    """The example project's dataset and feature choices from
+    TEST_DATASETS_FILE (for --test-datasets), as (datasets, features). Only
+    in a test copy of a project."""
     if not (root / TEST_MARKER).is_file():
         raise SystemExit(f"--test-datasets is for testing only, and {root} has no {TEST_MARKER} file.")
     if not TEST_DATASETS_FILE.is_file():
@@ -1882,7 +2128,24 @@ def test_dataset_choices(root):
     if choices is None:
         raise SystemExit(f"--test-datasets: no entry for {root.name} in {TEST_DATASETS_FILE}.")
     print(f"Testing: dataset choices from {TEST_DATASETS_FILE}")
-    return choices
+    return choices.get("datasets", {}), choices.get("features", {})
+
+
+def maps_for_disaster(all_maps, disaster_type):
+    """The maps to build (MAPS_TO_RUN, in the order of MAPS), each code in
+    the version made for this disaster type, else the one for every type.
+    Returns (maps, notes on the codes with no version for it)."""
+    wanted = [m.code for m in all_maps if cfg.MAPS_TO_RUN is None or m.code in cfg.MAPS_TO_RUN]
+    maps, notes = [], []
+    for code in dict.fromkeys(wanted):
+        versions = {map_key(m)[1]: m for m in all_maps if m.code == code}
+        chosen = versions.get(disaster_type or None) or versions.get(None)
+        if chosen:
+            maps.append(chosen)
+        else:
+            notes.append(f"{code} is only made for {', '.join(sorted(versions))}, not for this "
+                          f"disaster ({disaster_type or 'type unknown'}), so it is left out")
+    return maps, notes
 
 
 def start_run(project_folder=None, test_datasets=False):
@@ -1899,7 +2162,9 @@ def start_run(project_folder=None, test_datasets=False):
     paths = ProjectPaths.from_root(root)
     event = Event.from_json(root / "event_description.json")
     print(f"Map automation for {event.operation_id} ({root})")
-    print(f"Country language {event.language or '(none)'}, GLIDE {event.glide}, "
+    from_where = "DISASTER_TYPE in the config" if cfg.DISASTER_TYPE else "hazard_category in event_description.json"
+    print(f"Disaster type {event.disaster_type or '(unknown)'} ({from_where}), "
+          f"country language {event.language or '(none)'}, GLIDE {event.glide}, "
           f"test mode {'ON' if cfg.TEST_MODE else 'off'}")
 
     all_maps, problems = validate_config()
@@ -1913,15 +2178,21 @@ def start_run(project_folder=None, test_datasets=False):
     if not template.is_file():
         raise SystemExit(f"Template not found: {template}")
 
-    maps = [m for m in all_maps if cfg.MAPS_TO_RUN is None or m.code in cfg.MAPS_TO_RUN]
+    maps, notes = maps_for_disaster(all_maps, event.disaster_type)
+    for note in notes:
+        print("  *", note)
+    if not maps:
+        raise SystemExit("No maps to build.")
     check_languages(maps, event)
     used_names = {name for m in maps for name in m.layers}
     specs = [s for s in cfg.LAYERS if s.layer in used_names]
-    print("Maps to build: " + ", ".join(f"{m.code} ({map_language(m)})" for m in maps))
-    preferred = dict(cfg.PREFERRED_DATASETS)
+    print("Maps to build: " + ", ".join(f"{m.code} ({map_language(m)}, {m.view} view)" for m in maps))
+    preferred, features = dict(cfg.PREFERRED_DATASETS), dict(cfg.PREFERRED_FEATURES)
     if test_datasets:
-        preferred.update(test_dataset_choices(root))
-    return Run(paths, event, template, maps, specs, time.time(), preferred)
+        test_choices, test_features = test_dataset_choices(root)
+        preferred.update(test_choices)
+        features.update(test_features)
+    return Run(paths, event, template, maps, specs, time.time(), preferred, features)
 
 
 def check_languages(maps, event):
@@ -1974,36 +2245,60 @@ def set_languages(run, resolved):
 
 
 def find_data(run):
-    """Find the dataset for each layer (may ask questions) and make the
-    feather. Returns {LayerSpec: dataset Path}."""
+    """Find the dataset for each layer and, for choose_feature layers, the
+    feature to show (both may ask questions), and make the feather. This is
+    the first step that asks anything: the data chosen here (e.g. the shake
+    map) sets the area of "event" view maps, asked about with the layout.
+    Returns ({LayerSpec: dataset Path}, {layer name: ChosenFeature})."""
     print("Finding data")
     feather_specs = [s for s in run.specs if s.layer == cfg.FEATHER_LAYER]
     resolved = resolve_datasets([s for s in run.specs if s not in feather_specs], run.event, run.paths,
                                 run.preferred_datasets)
+    features = {}
+    for spec, dataset in resolved.items():
+        if spec.choose_feature and spec.layer not in features:
+            chosen = choose_feature(spec, dataset, run.paths, run.preferred_features)
+            if chosen:
+                features[spec.layer] = chosen
     if feather_specs:
         feather = make_feather(admin0_dataset(resolved), run.event, run.paths)
         if feather:
             resolved.update({spec: feather for spec in feather_specs})
     for spec, dataset in resolved.items():
         print(f"  {spec.frame:12} {spec.layer:32} -> {dataset.name}")
-    return resolved
+    for name, chosen in features.items():
+        print(f"  {'':12} {name:32} shows {chosen.where}")
+    return resolved, features
 
 
-def ask_questions(run, resolved):
-    """Ask the projections and layout (unless set in the config). Returns
-    the RunChoices used for every map."""
+def ask_questions(run, resolved, features):
+    """Ask the projections, then a layout for each view (unless set in the
+    config), saying how wide the view's area is compared with its height.
+    Returns the RunChoices used for every map."""
     scramble_url = run.paths.data_scramble_sheet_url()
     main_projection = projection_setting(cfg.MAIN_MAP_PROJECTION, MAIN, "MAIN_MAP_PROJECTION", scramble_url)
     location_projection = projection_setting(cfg.LOCATION_MAP_PROJECTION, LOCATION,
                                              "LOCATION_MAP_PROJECTION", scramble_url, main=main_projection)
-    admin0 = admin0_dataset(resolved)
-    hint = country_shape_hint(admin0, main_projection) if admin0 else ""
-    layout = choose_layout(run.paths, hint)
-    choices = RunChoices(run.template, layout, main_projection, location_projection)
+    layouts, event_extent = {}, None
+    for view in dict.fromkeys(m.view for m in run.maps):
+        codes = [m.code for m in run.maps if m.view == view]
+        if view == "event":
+            event_extent = event_area(run.event.disaster_type, resolved, main_projection)
+            area = cfg.EVENT_AREAS[run.event.disaster_type]
+            hint = shape_hint(f"the area of {', '.join(codes)} ({area.description} inside the country, plus "
+                              f"{area.margin:.0%} on every side)", event_extent)
+        else:
+            admin0 = admin0_dataset(resolved)
+            hint = shape_hint(f"the country ({', '.join(codes)})",
+                              country_extent(admin0, main_projection)) if admin0 else ""
+        layouts[view] = choose_layout(run.paths, view, codes, hint)
+    choices = RunChoices(run.template, layouts, main_projection, location_projection, event_extent, features)
 
     print(f"\nMain map:     {pretty_name(main_projection)}")
     print(f"Location map: {pretty_name(location_projection)}")
-    print(f"Layout:       {layout.stem}")
+    for view, layout in layouts.items():
+        codes = ", ".join(m.code for m in run.maps if m.view == view)
+        print(f"Layout:       {layout.stem} ({codes})")
     return choices
 
 
@@ -2078,10 +2373,10 @@ def main():
 
     run = start_run(args.project, args.test_datasets)
     print()
-    resolved = find_data(run)
+    resolved, features = find_data(run)
     print("\nMap languages")
     languages = set_languages(run, resolved)
-    choices = ask_questions(run, resolved)
+    choices = ask_questions(run, resolved, features)
     print()
     check_before_building(run, resolved, languages)
     print()

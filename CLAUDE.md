@@ -81,7 +81,9 @@ formatting; nothing else changed); and the layer file renames (see
 2026; the old notebooks' leftover checkpoints were deleted). Then `ff6b6bd` (26 Nov 2026, user's
 decision): `admn_adx_py_all_reference` and `_location.lyrx` given the
 small-territory label rule (README "Layer file names"), formerly a Venezuela
-test copy edit. The base project is emptied but not tidied with
+test copy edit. Then `6c51626` (9 Dec 2026, user's request): the shake
+intensity `evnt_shk_py_usgs.lyrx` and `.qlr` standardised to USGS
+ShakeMap's format (see "Known gaps", MA806). The base project is emptied but not tidied with
 `tools/clean_template.py` (see "Known gaps"). The
 test copy's layouts and base project come from repo 3, not live (not in
 the manifest). The 2025 layouts' maps keep 16 Myanmar layers from the
@@ -143,21 +145,28 @@ the folder is unzipped there and the symlinks are made by hand.
 
 ## Running and testing
 
-The questions (projections, layout) are answered on stdin. For the
-standard test, pipe in the answers (UTM 19N, location map = same, layout 2 =
-`landscape_a3`); it builds the maps in `MAPS_TO_RUN` (now MA801 and
-MA802, both English; MA901, Spanish, needs Venezuela's `_ES` texts). For
-Mozambique the answers are `"2", "36S", "0", "5"` (UTM 36S, `portrait_a3`).
-`--test-datasets` answers the dataset questions from
-`tools/test_data/preferred_datasets.json` (see "Data matching"):
+The questions (projections, a layout per view) are answered on stdin. For
+the standard test, pipe in the answers (UTM 19N, location map = same,
+layout 2 = `landscape_a3` for the national maps, 2 again for the event
+map); it builds the maps in `MAPS_TO_RUN` (now MA801, MA802 and MA806, all
+English; MA901, Spanish, needs Venezuela's `_ES` texts). For Mozambique (no
+`hazard_category`, so no MA806 and one layout question) the answers are `"2", "36S",
+"0", "5"` (UTM 36S, `portrait_a3`). `--test-datasets` answers the dataset
+and feature questions from `tools/test_data/preferred_datasets.json` (see
+"Data matching"). If a run stops early with odd answers, a dataset
+question probably ate a piped answer: add the layer to that file.
 
 ```
 Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
-"2", "19N", "0", "2" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py --test-datasets
+"2", "19N", "0", "2", "2" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py --test-datasets
 ```
 
 - PowerShell piping adds a BOM; `ask()` strips it. Piping from Git Bash into
   `propy.bat` has quoting problems, so use PowerShell.
+- The user works in Git Bash and has an `open` alias for opening files
+  (its definition isn't in `~/.bashrc`). When giving them a command to view
+  outputs, use it, with Windows paths, e.g.
+  `for f in /c/.../34_Map_Products_MapAction/MA*/v*/*.jpg; do open "$(cygpath -w "$f")"; done`.
 - The project is found by walking up from the script's **unresolved**
   path (`SCRIPT_DIR = Path(__file__).absolute()`, never `.resolve()`), then
   from the working directory, unless `--project` is given. So run the
@@ -201,11 +210,34 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   `ADMn_NAME` (newer COD data, e.g. Mozambique), else stop
   (`admin_label_fields`); the country name uses the level 0 field
   unless `COUNTRY_NAME` is set.
+- **Views and disaster types** (README "Views and disaster types", Nov
+  2026): `MapSpec.view` is `national` (Main map zoomed to the country,
+  `FRAME_EXTENTS`) or `event` (zoomed to the disaster's area:
+  `EVENT_AREAS[disaster type]`, computed once per run by `event_area` in
+  the Main map projection, clipped to the admin 0 polygons (user's rule), then `zoom_frames` rounds the scale up as
+  usual). The disaster type is `hazard_category` from
+  `event_description.json` (lower-cased; `DISASTER_TYPE` overrides). A map
+  code may have one `MapSpec` per `disaster_type`; `maps_for_disaster`
+  picks the event's version, else the untyped one, else leaves the code
+  out. `expand_layers` keys maps by (code, disaster type); `layers_from`
+  prefers the same type. MA806 (earthquake) is MA802 with
+  `replace_layers` (reference → thematic admin styles: the user's rule,
+  reference only when admin areas are the subject), shake and epicentre
+  (no hillshade: user's decision, Dec 2026, which also removed a per-map
+  `layer_transparency` setting). Shake data must be USGS's
+  `mi.shp` format (`PARAMVALUE`); `EVENT_AREAS` queries that field.
+  `point_layer_at` warns if a layer stays broken (it can't relink a layer
+  file that points at a geodatabase: that's how the shake file's bad link
+  was found).
 - **Order of a run:** check the config and the event's language fields;
-  resolve the datasets (which may ask questions) and make the feather; set
-  each map's language and admin name fields (`set_languages`); ask the
-  projections and the layout (the question shows the country's width/height
-  ratio in the Main map projection); clear the old outputs in test mode (stops
+  pick each map's version for the disaster type; resolve the datasets
+  (layers with the same pattern share one question) and, for
+  `choose_feature` layers (the epicentre), the feature to show (may ask
+  questions; the user asked for data questions first) and make the
+  feather; set each map's language and admin name fields
+  (`set_languages`); ask the projections and a layout per view (each
+  question shows its area's width/height ratio in the Main map
+  projection); clear the old outputs in test mode (stops
   with a message if a file is open in Pro); then build each map. Each of
   these is one run-step function, called in turn by `main()`. Each map
   prints a `progress()` line before each stage, flushed at once, so a stall
@@ -274,14 +306,17 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
 - **Data matching:** `<prefix><pattern>` is globbed in `2_Active_Data/<folder>`.
   The world admin patterns are `_admn_ad[0x]_..`: Venezuela and Nepal have
   `wrl_admn_adx_*`, Mozambique `wrl_admn_ad0_*` (same fields).
-  If several files match, `PREFERRED_DATASETS` is checked first, then
-  `PREFERRED_SUPPLIER`, then the user is asked. `PREFERRED_DATASETS` is
+  If several files match, `PREFERRED_DATASETS` is checked, else the
+  user is asked (`PREFERRED_SUPPLIER = "ine"` was removed, Dec 2026: too
+  Venezuela-specific; the user wants to choose). `PREFERRED_DATASETS` is
   empty in the config (Nov 2026, user's choice), so a plain run asks, as
   in a real response. Claude's own choices for each example are in
   `tools/test_data/preferred_datasets.json` (keyed by project folder name),
   added by `--test-datasets` (refused without `TEST_ENVIRONMENT.txt`; found
-  via the script's **resolved** path, so only from the repo). Add an entry
-  there when a new example or layer brings a new question.
+  via the script's **resolved** path, so only from the repo). Each project
+  has `datasets` (layer: file) and `features` (layer: definition query,
+  for `PREFERRED_FEATURES`). Add an entry there when a new example or
+  layer brings a new question.
 - **Feather (`carto_fea_py_all`):** not globbed. `make_feather` erases the
   chosen admin 0 polygon from `FEATHER_BACKGROUND` (the Data Scramble
   toolbox's "2.1 Create Feather" logic) into `207_carto`, and `style_feather`
@@ -334,7 +369,8 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
 - MA002 to MA004 were removed (26 Nov 2026, user's request: stale; in git
   history). MA802 (MA801 without the DEM and hillshade) replaced them;
   run for Mozambique only. Maps can derive their layers from another map
-  (`layers_from`, `remove_layers`, `add_layers`), expanded into a full
+  (`layers_from`, `remove_layers`, `replace_layers`, `add_layers`: each
+  added layer goes directly above a named one), expanded into a full
   `layers` list by `expand_layers` in `validate_config`, so the rest of the
   script only sees `layers`.
 - The choices in `tools/test_data/preferred_datasets.json` were picked by
@@ -378,5 +414,24 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   (user's choice, 24 Nov 2026: a heuristic is fine). Venezuela's two-line
   list gets room for three. Only `data_sources` is in `FIT_TEXT_BOXES`;
   the disclaimer could be added if a longer one is cut off.
+- MA806 (Nov 2026): built for Venezuela only, on `landscape_a3`; test
+  choices are USGS's shake map of the 7.5 earthquake (`..._mi75.shp`;
+  the live MA007 used `..._micombined.shp`, field `max`, which the
+  standard layer file doesn't colour) and the 7.5 epicentre (user's
+  choice). Standard CMF, Dec 2026 (user's request, `6c51626` on
+  `add-map-automation-notebook`, not pushed): `evnt_shk_py_usgs.lyrx` and `.qlr`
+  classify on `PARAMVALUE` (were `gridcode`) and point at
+  `../../../../2_Active_Data/213_evnt/iso_evnt_shk_py_s3_usgs_pp_mi.shp`
+  (were a 2023-tur-001 geodatabase feature class); text edits, Pro's
+  formatting kept. The example zips on Google Drive don't yet have that
+  layer file, nor Venezuela's `213_evnt` earthquake data (43 files, added
+  Nov 2026). Only earthquakes have
+  an `EVENT_AREAS` entry and an MA806. Its Location map is the national
+  one (no event-area box beyond the layout's extent indicator). The shake
+  over the sea is faded by the feather. The Spanish MMI class names in
+  `TRANSLATIONS` were written by Claude. The standard CMF's
+  and Mozambique's `event_description.json` have no `hazard_category`
+  (Venezuela's and Nepal's do: Earthquake, Flash Flood); without it no
+  event maps are built.
 - Small admin 1 polygons are labelled as a numbered list placed by Pro
   (from the `.lyrx` label settings); on MA901 it sits partly over Colombia.
