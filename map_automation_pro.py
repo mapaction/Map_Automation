@@ -38,7 +38,7 @@ import textwrap
 import time
 import uuid
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
 
@@ -472,12 +472,13 @@ def find_candidates(spec, event, paths):
                   if p.is_file() and not p.stem.lower().endswith(cfg.CLIPPED_SUFFIX.lower()))
 
 
-def ask_user_to_choose(names, candidates):
-    """Ask which dataset to use for the layers `names`. Returns None (layers
-    skipped) if no answer can be given."""
-    print(f"\nSeveral datasets match {', '.join(repr(n) for n in names)}:")
+def ask_user_to_choose(names, candidates, what="", notes=None):
+    """Ask which dataset to use for the layers `names` (`what` describes
+    them, if given; `notes`: a note after each candidate). Returns None
+    (layers skipped) if no answer can be given."""
+    print(f"\nSeveral datasets match {what or ', '.join(repr(n) for n in names)}:")
     for number, candidate in enumerate(candidates, 1):
-        print(f"  {number}: {candidate.name}")
+        print(f"  {number}: {candidate.name}" + (f"  ({notes[number - 1]})" if notes else ""))
     print("  (add your choice to PREFERRED_DATASETS in the config to skip this question)")
     try:
         number = choose_number(f"Choose 1-{len(candidates)}: ", 1, len(candidates), "PREFERRED_DATASETS")
@@ -487,7 +488,17 @@ def ask_user_to_choose(names, candidates):
     return candidates[number - 1]
 
 
-def choose_dataset(names, candidates, preferred_datasets):
+def preferred_file(preferred_datasets, name, view=None):
+    """The lower-case file name PREFERRED_DATASETS gives for the layer or
+    LayerChoice `name` ('' if none). An entry can be a file name, or (for a
+    LayerChoice, chosen per view) {view: file name}."""
+    value = preferred_datasets.get(name) or ""
+    if isinstance(value, dict):
+        value = value.get(view) or ""
+    return value.lower()
+
+
+def choose_dataset(names, candidates, preferred_datasets, view=None, what="", notes=None):
     """Pick one dataset for the layers `names` (which use the same files):
     the only match, else the configured choice (preferred_datasets: layer
     name -> file name, for any of them), else ask."""
@@ -495,14 +506,14 @@ def choose_dataset(names, candidates, preferred_datasets):
         return candidates[0] if candidates else None
 
     for name in names:
-        preferred = preferred_datasets.get(name, "").lower()
+        preferred = preferred_file(preferred_datasets, name, view)
         if preferred:
             for candidate in candidates:
                 if candidate.name.lower() == preferred:
                     return candidate
             print(f"  * PREFERRED_DATASETS entry for '{name}' ({preferred}) matches no dataset")
 
-    return ask_user_to_choose(names, candidates)
+    return ask_user_to_choose(names, candidates, what, notes)
 
 
 def resolve_datasets(specs, event, paths, preferred_datasets):
@@ -519,6 +530,61 @@ def resolve_datasets(specs, event, paths, preferred_datasets):
         if dataset is not None:
             resolved.update({spec: dataset for spec in group})
     return resolved
+
+
+def layer_choices_used(maps):
+    """{(LayerChoice, view): [map codes]} for the LayerChoices the maps list."""
+    choices = {c.name: c for c in cfg.LAYER_CHOICES}
+    used = {}
+    for map_spec in maps:
+        for name in map_spec.layers:
+            if name in choices:
+                used.setdefault((choices[name], map_spec.view), []).append(map_spec.code)
+    return used
+
+
+def resolve_layer_choices(maps, event, paths, preferred_datasets):
+    """Choose the data, and so the layer, of each LayerChoice the maps use,
+    once per view: the files matching any of its layers' patterns are
+    offered together, and the layer whose pattern the chosen file matches is
+    used. Returns ({(choice name, view): LayerSpec, its view set},
+    {that LayerSpec: dataset})."""
+    specs = {s.layer: s for s in cfg.LAYERS}
+    chosen, resolved = {}, {}
+    for (choice, view), codes in layer_choices_used(maps).items():
+        styles = {}  # candidate -> the first of the choice's layers whose pattern matches it
+        for name in choice.layers:
+            for candidate in find_candidates(specs[name], event, paths):
+                styles.setdefault(candidate, name)
+        candidates = sorted(styles)
+        what = f"'{choice.name}' on the {view} maps ({', '.join(codes)})"
+        dataset = choose_dataset([choice.name], candidates, preferred_datasets, view, what,
+                                 [f"styled with {styles[c]}" for c in candidates])
+        if dataset is not None:
+            spec = specs[styles[dataset]]._replace(view=view)
+            chosen[(choice.name, view)] = spec
+            resolved[spec] = dataset
+    return chosen, resolved
+
+
+def apply_layer_choices(maps, chosen):
+    """The maps with each LayerChoice name in their layers replaced by the
+    layer chosen for their view, or left out if no data was found for it.
+    Returns (maps, notes on the choices left out)."""
+    names = {c.name for c in cfg.LAYER_CHOICES}
+    new_maps, notes = [], []
+    for map_spec in maps:
+        layers = []
+        for name in map_spec.layers:
+            if name not in names:
+                layers.append(name)
+            elif (name, map_spec.view) in chosen:
+                layers.append(chosen[(name, map_spec.view)].layer)
+            else:
+                notes.append(f"{map_spec.code}: no data found for '{name}' (none of its layers' "
+                             "patterns match a file), so it is left out")
+        new_maps.append(map_spec._replace(layers=layers))
+    return new_maps, notes
 
 
 def admin0_dataset(resolved):
@@ -928,6 +994,20 @@ def validate_config():
     for spec in cfg.LAYERS:
         layers_by_frame.setdefault(spec.frame, set()).add(spec.layer)
     all_layers = set().union(*layers_by_frame.values())
+
+    choice_names = set()
+    for choice in cfg.LAYER_CHOICES:
+        if choice.name in all_layers or choice.name in choice_names:
+            problems.append(f"LAYER_CHOICES: '{choice.name}' is used twice (in LAYERS or LAYER_CHOICES)")
+        choice_names.add(choice.name)
+        if not choice.layers or isinstance(choice.layers, str):
+            problems.append(f"LAYER_CHOICES: '{choice.name}' needs a tuple of layer names")
+            continue
+        for name in choice.layers:
+            if name not in layers_by_frame.get(choice.frame, set()):
+                problems.append(f"LAYER_CHOICES: '{choice.name}': '{name}' has no entry in LAYERS "
+                                f"for '{choice.frame}'")
+    all_layers |= choice_names
 
     for map_spec in all_maps:
         code = map_label(map_spec)
@@ -1774,7 +1854,12 @@ def add_map_layers(aprx, map_spec, resolved, paths):
                     style_feather(layer)
                 except Exception as error:
                     print(f"  * could not style the feather: {error}")
-            sources.add(data_source_of(resolved[spec]))
+            source = data_source_of(resolved[spec])
+            if source:
+                sources.add(source)
+            else:
+                print(f"  * can't tell the source of {resolved[spec].name} from its name (no "
+                      "permission code such as _pp_), so the data sources text leaves it out")
     return sources
 
 
@@ -2166,11 +2251,12 @@ class Run:
     paths: ProjectPaths
     event: Event
     template: Path
-    maps: list        # MapSpecs to build
+    maps: list        # MapSpecs to build (find_data puts the chosen layer for each LayerChoice)
     specs: list       # LayerSpecs those maps use
     started: float    # time.time() at the start
     preferred_datasets: dict  # layer name -> file name (PREFERRED_DATASETS)
     preferred_features: dict  # layer name -> definition query (PREFERRED_FEATURES)
+    notes: tuple = ()  # warnings from find_data, printed before building
 
 
 # Testing only: dataset choices for the example projects, kept in the
@@ -2312,8 +2398,10 @@ def find_data(run):
     feature to show (both may ask questions), then clip the CLIP_TO_LAND
     layers' data to the land and make the feather. This is the first step
     that asks anything: the data chosen here (e.g. the shake map) sets the
-    area of "event" view maps, asked about with the layout.
-    Returns ({LayerSpec: dataset Path}, {layer name: ChosenFeature})."""
+    area of "event" view maps, asked about with the layout. Each LayerChoice
+    in the maps' layers is replaced by the layer chosen for its view.
+    Returns (the run with those maps, {LayerSpec: dataset Path},
+    {layer name: ChosenFeature})."""
     print("Finding data")
     feather_specs = [s for s in run.specs if s.layer == cfg.FEATHER_LAYER]
     to_resolve = [s for s in run.specs if s not in feather_specs]
@@ -2322,6 +2410,10 @@ def find_data(run):
     if extra_land:  # the land is needed for clipping, though no map shows it
         to_resolve.append(land_spec())
     resolved = resolve_datasets(to_resolve, run.event, run.paths, run.preferred_datasets)
+    chosen, chosen_data = resolve_layer_choices(run.maps, run.event, run.paths, run.preferred_datasets)
+    resolved.update(chosen_data)
+    maps, notes = apply_layer_choices(run.maps, chosen)
+    run = replace(run, maps=maps, specs=run.specs + list(chosen_data), notes=run.notes + tuple(notes))
     if clipping:
         land = next((d for s, d in resolved.items() if s.layer == cfg.LAND_LAYER), None)
         if extra_land:
@@ -2338,10 +2430,11 @@ def find_data(run):
         if feather:
             resolved.update({spec: feather for spec in feather_specs})
     for spec, dataset in resolved.items():
-        print(f"  {spec.frame:12} {spec.layer:32} -> {dataset.name}")
+        for_view = f" ({spec.view} maps)" if spec.view else ""
+        print(f"  {spec.frame:12} {spec.layer + for_view:32} -> {dataset.name}")
     for name, chosen in features.items():
         print(f"  {'':12} {name:32} shows {chosen.where}")
-    return resolved, features
+    return run, resolved, features
 
 
 def ask_questions(run, resolved, features):
@@ -2379,7 +2472,7 @@ def check_before_building(run, resolved, languages):
     """Print warnings about missing layer files, translations, default files,
     data and donor logos. The maps are still built."""
     paths = run.paths
-    warnings = check_layer_files(run.specs, paths)
+    warnings = check_layer_files(run.specs, paths) + list(run.notes)
     for map_spec in run.maps:
         language = languages[map_spec.code]
         missing = untranslated_text(map_spec, language, paths)
@@ -2430,7 +2523,8 @@ def clear_old_outputs(run):
 def build_maps(run, resolved, choices, languages):
     """Build, export and tidy every map of the run."""
     for map_spec in run.maps:
-        map_resolved = {s: d for s, d in resolved.items() if s.layer in map_spec.layers}
+        map_resolved = {s: d for s, d in resolved.items()
+                        if s.layer in map_spec.layers and s.view in (None, map_spec.view)}
         build_map(map_spec, map_resolved, run.event, choices, languages[map_spec.code], run.paths)
     print(f"\nDone: {len(run.maps)} map(s) in {time.time() - run.started:.0f}s")
 
@@ -2446,7 +2540,7 @@ def main():
 
     run = start_run(args.project, args.test_datasets)
     print()
-    resolved, features = find_data(run)
+    run, resolved, features = find_data(run)
     print("\nMap languages")
     languages = set_languages(run, resolved)
     choices = ask_questions(run, resolved, features)

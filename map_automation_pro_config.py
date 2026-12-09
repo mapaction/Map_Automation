@@ -158,6 +158,10 @@ WORLD_PREFIX = "wrl"
 # Any layer not listed here is asked about at the start of the run when
 # several files match. Layer name: file name, e.g.
 #   "admn_ad1_py_all_reference": "ven_admn_ad1_py_s1_ine_pp_state_fixGeom.shp",
+# For a LayerChoice (see LAYER_CHOICES below), give the choice's name. It is
+# asked once for each view, so the file can also be given per view, e.g.
+#   "phys_riv_ln": {"national": "ven_phys_riv_ln_s1_naturalearth_pp.shp",
+#                   "event": "ven_phys_riv_ln_s3_osm_pp.shp"},
 PREFERRED_DATASETS = {
 }
 
@@ -321,6 +325,8 @@ class LayerSpec(NamedTuple):
                definition query), the user chooses one to show, or all. They
                are listed by the first field, largest first. The chosen
                feature's values can go in its legend label (LEGEND_LABELS).
+    view    -- leave out: set by the script on a LayerChoice's chosen layer,
+               which only the maps of that view use
     """
     layer: str
     pattern: str
@@ -331,6 +337,7 @@ class LayerSpec(NamedTuple):
     only_affected_country: str = ""
     labels: bool = True
     choose_feature: tuple = ()
+    view: str = None
 
 
 MAIN = "Main map"
@@ -367,10 +374,21 @@ LAYERS = [
     LayerSpec("admn_ad0_ln_all_reference", "_admn_ad0_ln_*.shp", "202_admn", MAIN),
     LayerSpec("admn_ad0_ln_all_thematic", "_admn_ad0_ln_*.shp", "202_admn", MAIN),
     LayerSpec("tran_rds_ln_natearth", "_tran_rds_ln_*_nat*earth*.shp", "232_tran", MAIN),
-    LayerSpec("tran_rds_ln_natearth_prim-sec", "_tran_rds_ln_*_nat*earth*.shp", "232_tran", MAIN),
+    # One layer file per road class, so each class can come from its own file
+    # (some sources split roads by class, e.g. Venezuela's OSM roads).
+    LayerSpec("tran_rds_ln_natearth_prim", "_tran_rds_ln_*_nat*earth*.shp", "232_tran", MAIN),
+    LayerSpec("tran_rds_ln_natearth_sec", "_tran_rds_ln_*_nat*earth*.shp", "232_tran", MAIN),
     LayerSpec("tran_rrd_ln_all", "_tran_rrd_ln_*.shp", "232_tran", MAIN),
     LayerSpec("phys_riv_ln_natearth", "_phys_riv_ln_*_nat*earth*.shp", "221_phys", MAIN),
     LayerSpec("phys_lak_py_natearth", "_phys_lak_py_*_nat*earth*.shp", "221_phys", MAIN),
+    # OpenStreetMap versions of the layers above: more detailed than Natural
+    # Earth (made for 1:10,000,000 and smaller scales), for larger-scale maps.
+    # Their layer files style on OSM's fclass field.
+    LayerSpec("stle_stl_pt_osm_cap-city", "_stle_stl_pt_*_osm*.shp", "229_stle", MAIN),
+    LayerSpec("tran_rds_ln_osm_prim", "_tran_rds_ln_*_osm*.shp", "232_tran", MAIN),
+    LayerSpec("tran_rds_ln_osm_sec", "_tran_rds_ln_*_osm*.shp", "232_tran", MAIN),
+    LayerSpec("phys_riv_ln_osm", "_phys_riv_ln_*_osm*.shp", "221_phys", MAIN),
+    LayerSpec("phys_lak_py_osm", "_phys_lak_py_*_osm*.shp", "221_phys", MAIN),
     LayerSpec("admn_ad1_ln_all_reference", "_admn_ad1_ln_*.shp", "202_admn", MAIN),
     LayerSpec("admn_ad1_ln_all_thematic", "_admn_ad1_ln_*.shp", "202_admn", MAIN),
     LayerSpec("admn_ad2_ln_all_reference", "_admn_ad2_ln_*.shp", "202_admn", MAIN),
@@ -397,6 +415,36 @@ LAYERS = [
     LayerSpec("admn_ad0_py_all_location", "_admn_ad0_py_*.shp", "202_admn", LOCATION),
     LayerSpec("admn_adx_py_all_location", "_admn_ad[0x]_py_*.shp", "202_admn", LOCATION,
               prefix="world", exclude_affected_country=True),
+]
+
+
+class LayerChoice(NamedTuple):
+    """One map layer that can come from several sources, each with its own
+    layer file (e.g. Natural Earth or OpenStreetMap roads, which are styled
+    on different fields). A map lists the choice's name, not its layers.
+
+    name   -- the name maps use in their layers, e.g. "tran_rds_ln_prim"
+    layers -- the LAYERS entries (same frame) it chooses between. The files
+              matching any of their patterns are offered together, and the
+              layer whose pattern the chosen file matches (the first, if
+              several do) is added to the map, with its own layer file.
+    frame  -- the map frame, as in LayerSpec
+
+    The choice is made once for each view (VIEWS below), as the views show
+    different scales: Natural Earth suits small scales (1:10,000,000 and
+    smaller), OpenStreetMap larger ones.
+    """
+    name: str
+    layers: tuple
+    frame: str = MAIN
+
+
+LAYER_CHOICES = [
+    LayerChoice("stle_stl_pt_cap-city", ("stle_stl_pt_natearth_cap-city", "stle_stl_pt_osm_cap-city")),
+    LayerChoice("tran_rds_ln_prim", ("tran_rds_ln_natearth_prim", "tran_rds_ln_osm_prim")),
+    LayerChoice("tran_rds_ln_sec", ("tran_rds_ln_natearth_sec", "tran_rds_ln_osm_sec")),
+    LayerChoice("phys_riv_ln", ("phys_riv_ln_natearth", "phys_riv_ln_osm")),
+    LayerChoice("phys_lak_py", ("phys_lak_py_natearth", "phys_lak_py_osm")),
 ]
 
 # --- Views: the area each map shows -----------------------------------------
@@ -625,6 +673,8 @@ class MapSpec(NamedTuple):
                    the map language
     layers      -- layer names to add, top of the drawing order first. Each name
                    is added to every map frame that has a LayerSpec for it.
+                   A name can also be a LayerChoice (LAYER_CHOICES), replaced
+                   by the layer chosen for the map's view.
     language    -- map language: a code in LANGUAGE_NAMES, e.g. "EN" or "ES".
                    None means English. See "Languages" above.
     view        -- the area the Main map shows: "national" (the country) or
@@ -676,14 +726,14 @@ MAPS = [
         summary="Country overview with topography displayed",
         layers=[
             "carto_fea_py_all",  # on top, so it fades everything outside the country
-            "stle_stl_pt_natearth_cap-city",
+            "stle_stl_pt_cap-city",
             "tran_air_pt_ourairports_lrg-med",
             "tran_por_pt_worldports",
             "elev_cst_ln_all",
             "admn_ad0_ln_all_reference",
             "admn_ad1_ln_all_reference",
-            "phys_riv_ln_natearth",
-            "phys_lak_py_natearth",
+            "phys_lak_py",
+            "phys_riv_ln",  # under the lakes
             "admn_adx_ln_all_reference",
             "elev_hsh_ras_all",  # multiply blend: shades the DEM and everything below
             "elev_dem_ras_all",
@@ -714,9 +764,9 @@ MAPS = [
     ),
     # Situation overview: the disaster itself, over the area it hit
     # ("event" view). Each disaster type has its own MA806.
-    # Earthquake: MA802 with the shake map and epicentre, and
-    # the admin boundaries in the thematic style (grey, not the reference
-    # style's purple: on this map they are not the subject).
+    # Earthquake: MA802 with the shake map and epicentre, roads and
+    # railways, and the admin boundaries in the thematic style (grey, not
+    # the reference style's purple: on this map they are not the subject).
     MapSpec(
         code="MA806",
         output_name="situation-overview-macroseismic-shakemap",
@@ -733,6 +783,9 @@ MAPS = [
         add_layers={
             "evnt_epi_pt_usgs": "carto_fea_py_all",  # on top, so never faded
             "evnt_shk_py_usgs": "admn_ad1_py_all_thematic",  # 50% transparent, over the admin polygons
+            "tran_rds_ln_prim": "elev_cst_ln_all",
+            "tran_rds_ln_sec": "elev_cst_ln_all",
+            "tran_rrd_ln_all": "elev_cst_ln_all",
         },
         language="EN",
     ),

@@ -333,6 +333,22 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   has `datasets` (layer: file) and `features` (layer: definition query,
   for `PREFERRED_FEATURES`). Add an entry there when a new example or
   layer brings a new question.
+- **Layer choices** (Dec 2026, user's design; README "Settings"):
+  `LAYER_CHOICES` in the config groups layer files for one concept from
+  different sources (Natural Earth / OSM: `stle_stl_pt_cap-city`,
+  `tran_rds_ln_prim`, `tran_rds_ln_sec`, `phys_riv_ln`, `phys_lak_py`).
+  Maps list the choice name; `find_data` (`resolve_layer_choices`) offers
+  every file matching any member's pattern, **once per view**, and
+  `apply_layer_choices` puts the matching member's name in the maps'
+  layers, so later steps only see real layer names. The chosen
+  `LayerSpec` has its `view` set (internal field), as one member may get
+  different files in the two views; `build_maps` filters on it.
+  `PREFERRED_DATASETS` entries for a choice may be `{view: file}`.
+  **Testing rule (user's, Dec 2026):** assume the user picks OSM for maps
+  at scales larger than 1:2,000,000 (event maps: Venezuela's MA806 is
+  1:900,000), Natural Earth otherwise (all national maps: Venezuela
+  1:5,200,000, Mozambique 1:4,800,000, Nepal 1:2,100,000); railways too.
+  `preferred_datasets.json` follows it.
 - **Feather (`carto_fea_py_all`):** not globbed. `make_feather` erases the
   chosen admin 0 polygon from `FEATHER_BACKGROUND` (the Data Scramble
   toolbox's "2.1 Create Feather" logic) into `207_carto`, and `style_feather`
@@ -482,5 +498,23 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   (rewrites Pro's JSON byte for byte) was a throwaway, easy to redo. Several
   standard `.lyrx` (`admn_ad0/adx_ln_*`, `ad2`/`ad3` ...) already have the
   setting on with names matching no stroke, which Pro ignores; leave them.
+- Road layer files split per class (Dec 2026, user's request):
+  `tran_rds_ln_natearth_prim`/`_sec`, `tran_rds_ln_osm_prim`/`_sec` made in
+  the standard CMF from the `_prim-sec` files (kept) by a throwaway script
+  that rewrites Pro's JSON byte for byte (floats kept as written); OSM
+  primary adds `motorway`/`motorway_link`. **The classes need revisiting**
+  (user, Dec 2026): OSM primary lumps motorway, trunk and primary into one
+  "Primary road" symbol (the user's MA806 list had motorway/trunk,
+  primary, secondary: a separate `_mwy` file was offered); Natural Earth
+  has no trunk class (primary = Bypass, Major Highway, Secondary Highway;
+  secondary = Beltway, Road, Unknown). **Not committed** in repo 3
+  yet; copied to the three test copies; no `.qlr` twins. MA806 has
+  primary and secondary roads and railways (above the coastline); in all
+  maps rivers are under lakes. Venezuela's test copy got the live OSM
+  roads (`_osm_pp_primary`, `_secondary`) and rivers (`_s3_osm_pp`, 76 MB
+  `.shp`) via the copy tool; the Drive zip doesn't have them yet. The test
+  railway file `ven_tran_rrd_ln_s3_osm_pp2.shp` also has subway, disused,
+  abandoned and construction lines (`tran_rrd_ln_all` draws all) and its
+  `pp2` isn't a permission code, so it is left out of the data sources.
 - Small admin 1 polygons are labelled as a numbered list placed by Pro
   (from the `.lyrx` label settings); on MA901 it sits partly over Colombia.

@@ -1,15 +1,34 @@
 {
-  "_about": "Testing only. Choices for each example project, used instead of asking when the script runs with --test-datasets: 'datasets' (layer name: file name) is added to the config's PREFERRED_DATASETS, 'features' (layer name: definition query) to PREFERRED_FEATURES, overriding them. Picked by Claude for testing; Venezuela's epicentre (the larger earthquake, magnitude 7.5) by the user.",
+  "_about": "Testing only. Choices for each example project, used instead of asking when the script runs with --test-datasets: 'datasets' (layer name: file name) is added to the config's PREFERRED_DATASETS, 'features' (layer name: definition query) to PREFERRED_FEATURES, overriding them. Picked by Claude for testing; Venezuela's epicentre (the larger earthquake, magnitude 7.5) by the user. Natural Earth or OpenStreetMap (LAYER_CHOICES, chosen per view): for testing, assume the user picks the detailed source (OSM) for maps at scales larger than 1:2,000,000, i.e. the event maps (Venezuela's MA806 is 1:900,000), and Natural Earth otherwise (the national maps: Venezuela 1:5,200,000, Mozambique 1:4,800,000, Nepal 1:2,100,000). Railways (one layer file) follow the same rule.",
   "2026-ven-001": {
     "datasets": {
-      "stle_stl_pt_natearth_cap-city": "ven_stle_stl_pt_s0_naturalearth_pp_maincities.shp",
       "tran_air_pt_ourairports_lrg-med": "ven_tran_air_pt_s1_ourairports_pp.shp",
       "admn_ad1_py_all_reference": "ven_admn_ad1_py_s1_ine_pp_state_fixGeom.shp",
       "admn_ad1_py_all_thematic": "ven_admn_ad1_py_s1_ine_pp_state_fixGeom.shp",
       "admn_ad2_py_all_reference": "ven_admn_ad2_py_s1_ine_pp_municipality.shp",
-      "tran_rrd_ln_all": "ven_tran_rrd_ln_s0_naturalearth_pp.shp",
+      "tran_rrd_ln_all": "ven_tran_rrd_ln_s3_osm_pp2.shp",
       "evnt_shk_py_usgs": "ven_evnt_shk_py_s3_usgs_pp_mi75.shp",
-      "evnt_epi_pt_usgs": "ven_evnt_epi_pt_s3_usgs_pp.shp"
+      "evnt_epi_pt_usgs": "ven_evnt_epi_pt_s3_usgs_pp.shp",
+      "stle_stl_pt_cap-city": {
+        "national": "ven_stle_stl_pt_s0_naturalearth_pp_maincities.shp",
+        "event": "ven_stle_stl_pt_s0_naturalearth_pp_maincities.shp"
+      },
+      "phys_riv_ln": {
+        "national": "ven_phys_riv_ln_s1_naturalearth_pp.shp",
+        "event": "ven_phys_riv_ln_s3_osm_pp.shp"
+      },
+      "phys_lak_py": {
+        "national": "ven_phys_lak_py_s1_naturalearth_pp.shp",
+        "event": "ven_phys_lak_py_s3_osm_pp.shp"
+      },
+      "tran_rds_ln_prim": {
+        "national": "ven_tran_rds_ln_s0_naturalearth_pp.shp",
+        "event": "ven_tran_rds_ln_s1_osm_pp_primary.shp"
+      },
+      "tran_rds_ln_sec": {
+        "national": "ven_tran_rds_ln_s0_naturalearth_pp.shp",
+        "event": "ven_tran_rds_ln_s1_osm_pp_secondary.shp"
+      }
     },
     "features": {
       "evnt_epi_pt_usgs": "id = 'us6000t7zp'"
@@ -17,7 +36,16 @@
   },
   "2026-npl-001": {
     "datasets": {
-      "tran_air_pt_ourairports_lrg-med": "npl_tran_air_pt_s0_ourairports_pp.shp"
+      "tran_air_pt_ourairports_lrg-med": "npl_tran_air_pt_s0_ourairports_pp.shp",
+      "stle_stl_pt_cap-city": {
+        "national": "npl_stle_stl_pt_s1_naturalearth_pp_maincities.shp"
+      },
+      "phys_riv_ln": {
+        "national": "npl_phys_riv_ln_s3_naturalearth_pp.shp"
+      },
+      "phys_lak_py": {
+        "national": "npl_phys_lak_py_s3_naturalearth_pp.shp"
+      }
     }
   },
   "2026-moz-001": {
@@ -27,7 +55,16 @@
       "admn_ad0_ln_all_reference": "moz_admn_ad0_ln_s1_INE_pp.shp",
       "admn_ad2_py_all_reference": "moz_admn_ad2_py_s1_INE_pp.shp",
       "elev_hsh_ras_all": "moz_elev_hsh_ras_s0_gmted_pp_250m.tif",
-      "tran_rrd_ln_all": "moz_tran_rrd_ln_s0_osm_pp_railways.shp"
+      "tran_rrd_ln_all": "moz_tran_rrd_ln_s0_osm_pp_railways.shp",
+      "stle_stl_pt_cap-city": {
+        "national": "moz_stle_stl_pt_s0_naturalearth_pp_maincities.shp"
+      },
+      "phys_riv_ln": {
+        "national": "moz_phys_riv_ln_s0_naturalearth_pp_rivers.shp"
+      },
+      "phys_lak_py": {
+        "national": "moz_phys_lak_py_s0_naturalearth_pp_waterbodies.shp"
+      }
     }
   }
 }

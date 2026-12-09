@@ -189,8 +189,8 @@ OSM roads file (`npl_tran_rds_ln_s0_osm_pp_roads.shp`, 395 MB, 580,197
 roads) with only its main roads kept: `fclass` motorway, trunk, primary,
 secondary or tertiary, and their links (17,967 roads, all fields). Those are
 the classes the standard CMF's `tran_rds_ln_osm_prim-sec` and
-`tran_rds_ln_osm_web_prim-sec` styles draw. The script doesn't use OSM
-roads yet (its road layers match Natural Earth files only).
+`tran_rds_ln_osm_web_prim-sec` styles draw. No Nepal map uses roads yet
+(only Venezuela's MA806 does).
 
 The copy tool lists neither file, so they are never overwritten or
 removed.
@@ -241,8 +241,16 @@ done in the standard CMF:
   styling: roads (`tran_rds_ln_natearth_prim-sec`,
   `tran_rds_ln_osm_prim-sec`) and lakes (`phys_lak_py_natearth`, one
   symbol; `phys_lak_py_osm`, which only draws features whose `fclass` is
-  water, river or reservoir). The script uses the Natural Earth ones, so
-  its patterns only match Natural Earth data, as for rivers.
+  water, river or reservoir). The maps list a `LayerChoice` instead (see
+  "Settings"), which offers both sources' files and uses the layer file of
+  the one chosen.
+- One file per road class (Dec 2026, user's request), so each class can
+  come from its own file (Venezuela's OSM roads are split by class):
+  `tran_rds_ln_natearth_prim` / `_sec` and `tran_rds_ln_osm_prim` / `_sec`,
+  made from the `_prim-sec` files (kept) with one class each and a
+  definition query for it, so other roads are neither drawn nor labelled.
+  OSM primary roads include `motorway` and `motorway_link`, which the
+  `_prim-sec` file left out. No QGIS (`.qlr`) twins yet.
 - Railways have no styling attributes, so one file: `tran_rrd_ln_all` (the
   old OSM railway symbol, now drawn for every feature, not only those with
   `fclass` rail or narrow_gauge).
@@ -352,7 +360,9 @@ with a `TEST_ENVIRONMENT.txt` file.
 The questions, in order:
 
 1. **Data** (only where it isn't clear): which dataset to use when several
-   match a layer, and, for layers that show one feature of their data,
+   match a layer (for a `LayerChoice`, such as rivers from Natural Earth or
+   OpenStreetMap, once per view: the national and event maps have different
+   scales), and, for layers that show one feature of their data,
    which one (e.g. Venezuela's epicentre file holds two earthquakes,
    magnitude 7.5 and 7.2: choose one, or `0` for both). These come first,
    as the data chosen (e.g. the shake map) sets the area of the disaster
@@ -520,7 +530,8 @@ Everything you are likely to change is in `map_automation_pro_config.py`:
 | `CLIP_TO_LAND`, `LAND_LAYER`, `CLIPPED_SUFFIX` | Layers whose data is clipped to the land (the shake map), the layer whose data is the land, and the suffix of the clipped copy's file name. |
 | `FEATHER_LAYER`, `FEATHER_BACKGROUND` | The feather layer, and the global background polygon its data is made from. |
 | `FEATHER_STEPS`, `FEATHER_STEP_PT` | The feather's fade: how many stacked white fills, and how far apart (points on the page). |
-| `PREFERRED_DATASETS` | Which dataset to use when several match a layer. Any other layer with several matches is asked about. |
+| `PREFERRED_DATASETS` | Which dataset to use when several match a layer. Any other layer with several matches is asked about. For a `LayerChoice`, the file can be given per view: `{"national": ..., "event": ...}`. |
+| `LAYER_CHOICES` | Layers that can come from several sources, each with its own layer file (Natural Earth or OpenStreetMap settlements, roads by class, rivers, lakes). A map lists the choice's name (e.g. `phys_riv_ln`); the files matching any of its layers' patterns are offered together, once per view, and the layer whose pattern the chosen file matches is used. Natural Earth suits 1:10,000,000 and smaller scales, OpenStreetMap larger ones. |
 | `COUNTRY_NAME` | Country name on every map. `None` reads it from the admin 0 data, in the map language. |
 | `SOURCE_NAMES` | How data sources are written on the map, by language. English only where the project's `06_source.csv` lacks them (`naturalearth` → `Natural Earth`). |
 | `LOGOS_SUBFOLDER`, `LOGO_PLACEHOLDER_IMAGE`, `LOGO_GAP_MM`, `DONOR_LOGOS` | Donor logos: where they are, the placeholder picture they replace, the space between them, and each donor's logo file or folder. |
