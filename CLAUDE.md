@@ -85,7 +85,8 @@ test copy edit. Then `6c51626` (9 Dec 2026, user's request): the shake
 intensity `evnt_shk_py_usgs.lyrx` and `.qlr` standardised to USGS
 ShakeMap's format (see "Known gaps", MA806). Then `603bf5a` (9 Dec 2026,
 user's design): `elev_hsh_ras_all.lyrx` given Multiply blending and a fixed
-0-180 stretch (see "Known gaps", Hillshade). The base project is emptied but not tidied with
+0-180 stretch (see "Known gaps", Hillshade). Then `ff825e4` (9 Dec 2026,
+user's request): road layer files split per class (see "Known gaps"). The base project is emptied but not tidied with
 `tools/clean_template.py` (see "Known gaps"). The
 test copy's layouts and base project come from repo 3, not live (not in
 the manifest). The 2025 layouts' maps keep 16 Myanmar layers from the
@@ -507,8 +508,8 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   "Primary road" symbol (the user's MA806 list had motorway/trunk,
   primary, secondary: a separate `_mwy` file was offered); Natural Earth
   has no trunk class (primary = Bypass, Major Highway, Secondary Highway;
-  secondary = Beltway, Road, Unknown). **Not committed** in repo 3
-  yet; copied to the three test copies; no `.qlr` twins. MA806 has
+  secondary = Beltway, Road, Unknown). Committed in repo 3 as `ff825e4`
+  (not pushed); copied to the three test copies; no `.qlr` twins. MA806 has
   primary and secondary roads and railways (above the coastline); in all
   maps rivers are under lakes. Venezuela's test copy got the live OSM
   roads (`_osm_pp_primary`, `_secondary`) and rivers (`_s3_osm_pp`, 76 MB
