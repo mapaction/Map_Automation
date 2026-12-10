@@ -83,12 +83,14 @@ decision): `admn_adx_py_all_reference` and `_location.lyrx` given the
 small-territory label rule (README "Layer file names"), formerly a Venezuela
 test copy edit. Then `6c51626` (9 Dec 2026, user's request): the shake
 intensity `evnt_shk_py_usgs.lyrx` and `.qlr` standardised to USGS
-ShakeMap's format (see "Known gaps", MA806). Then `603bf5a` (9 Dec 2026,
+ShakeMap's format (see "Known gaps", MA803). Then `603bf5a` (9 Dec 2026,
 user's design): `elev_hsh_ras_all.lyrx` given Multiply blending and a fixed
 0-180 stretch (see "Known gaps", Hillshade). Then `ff825e4` (9 Dec 2026),
 `b4c26c8` and `7ea7666` (10 Dec 2026, user's design): every road layer file
 replaced by one per source and class, and `tran_rrd_ln_osm` added (see
-"Known gaps", Roads). The base project is emptied but not tidied with
+"Known gaps", Roads). Then `8a5c27b` (10 Dec 2026, user's request):
+`popu_pop_ras_all.lyrx` added (see "Known gaps", Population). (Motorways
+were briefly made blue the same day; the user reverted to red.) The base project is emptied but not tidied with
 `tools/clean_template.py` (see "Known gaps"). The
 test copy's layouts and base project come from repo 3, not live (not in
 the manifest). The 2025 layouts' maps keep 16 Myanmar layers from the
@@ -156,9 +158,9 @@ the folder is unzipped there and the symlinks are made by hand.
 The questions (projections, a layout per view) are answered on stdin. For
 the standard test, pipe in the answers (UTM 19N, location map = same,
 layout 2 = `landscape_a3` for the national maps, 2 again for the event
-map); it builds the maps in `MAPS_TO_RUN` (now MA801, MA802 and MA806, all
+map); it builds the maps in `MAPS_TO_RUN` (now MA801 to MA806, all
 English; MA901, Spanish, needs Venezuela's `_ES` texts). For Mozambique (no
-`hazard_category`, so no MA806 and one layout question) the answers are `"2", "36S",
+`hazard_category`, so no MA803 to MA806 and one layout question) the answers are `"2", "36S",
 "0", "5"` (UTM 36S, `portrait_a3`). `--test-datasets` answers the dataset
 and feature questions from `tools/test_data/preferred_datasets.json` (see
 "Data matching"). If a run stops early with odd answers, a dataset
@@ -175,6 +177,9 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   (its definition isn't in `~/.bashrc`). When giving them a command to view
   outputs, use it, with Windows paths, e.g.
   `for f in /c/.../34_Map_Products_MapAction/MA*/v*/*.jpg; do open "$(cygpath -w "$f")"; done`.
+  They also like the JPEGs copied to a Desktop folder to look through
+  (`mkdir -p /c/Users/hmatc/Desktop/ven_maps && cp .../MA*/v*/*.jpg
+  /c/Users/hmatc/Desktop/ven_maps/`, then `open` the folder).
 - The project is found by walking up from the script's **unresolved**
   path (`SCRIPT_DIR = Path(__file__).absolute()`, never `.resolve()`), then
   from the working directory, unless `--project` is given. So run the
@@ -217,7 +222,11 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   Admin name fields per level: map language, else country language, else
   `ADMn_NAME` (newer COD data, e.g. Mozambique), else stop
   (`admin_label_fields`); the country name uses the level 0 field
-  unless `COUNTRY_NAME` is set.
+  unless `COUNTRY_NAME` is set. The on-page `country` element (the
+  heading above the title) adds the disaster type on every map if the
+  event has one (`country_heading`, user's request, 10 Dec 2026):
+  "Venezuela (Bolivarian Republic of): Earthquake", translated from
+  `TRANSLATIONS` ("Terremoto", Claude's Spanish).
 - **Views and disaster types** (README "Views and disaster types", Nov
   2026): `MapSpec.view` is `national` (Main map zoomed to the country,
   `FRAME_EXTENTS`) or `event` (zoomed to the disaster's area:
@@ -228,11 +237,20 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   code may have one `MapSpec` per `disaster_type`; `maps_for_disaster`
   picks the event's version, else the untyped one, else leaves the code
   out. `expand_layers` keys maps by (code, disaster type); `layers_from`
-  prefers the same type. MA806 (earthquake) is MA802 with
+  prefers the same type. MA803 "Shake intensity" (earthquake; was MA806
+  "Macroseismic shakemap" until 10 Dec 2026, user's rename) is MA802 with
   `replace_layers` (reference → thematic admin styles: the user's rule,
-  reference only when admin areas are the subject), shake and epicentre
-  (no hillshade: user's decision, Dec 2026, which also removed a per-map
-  `layer_transparency` setting). Shake data must be USGS's
+  reference only when admin areas are the subject), shake and epicentre,
+  and the hillshade directly above the shake (user's request, 10 Dec
+  2026, reversing an earlier "no hillshade": its Multiply blending shades
+  everything below it; there is no DEM). MA804 to MA806 (10 Dec 2026,
+  user's design) are `layers_from` MA803: MA804 the DEM in place of the
+  shake (thematic admin styles kept, as the user said "same as MA803");
+  MA805 no shake or hillshade, admin 2 lines and polygons added, reference
+  admin styles ("follow the logic of MA802"); MA806 the population in
+  place of the shake. Titles use `{admin1}`/`{admin2}` as MA801's do. An
+  event map needn't show the `EVENT_AREAS` layer: `event_area_specs`
+  resolves its data anyway. Shake data must be USGS's
   `mi.shp` format (`PARAMVALUE`); `EVENT_AREAS` queries that field.
   After the data is chosen, `clip_layers_to_land` (in `find_data`)
   replaces the `CLIP_TO_LAND` layers' data with a copy `PairwiseClip`ped
@@ -275,7 +293,10 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   3. Add the layers and link them to the data (`FIT_STRETCH_LAYERS`, the
      DEM, from a copy of the `.lyrx` written next to the `.aprx`, its
      `stretchStats` and first/last `stretchClasses` set from the raster
-     with numpy: `adapted_stretch_layer_file`). Save and reopen (label classes
+     with numpy, on an event map only from the cells in the event's
+     area (`raster_window`; user's request, 10 Dec 2026);
+     `FIT_CLASS_LAYERS`, the population, likewise (whole raster) with its
+     classify colorizer's limits and labels: `adapted_layer_file`). Save and reopen (label classes
      only see the new data's fields after a reopen).
   4. Set the projections, label language (`ADMn_xx` from the map's
      `MapLanguage.label_fields`; a field is only switched if the data has
@@ -289,10 +310,15 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
      long side wide (so portrait matches landscape), `AdjustFrame`, anchor position restored (keeps the layout's
      alignment), text x `SCALE_BAR_TEXT_SIZE_FACTOR`. Then fill the legend,
      setting `LEGEND_HEADINGS` on the layers (raster colorizer or renderer
-     heading) and translating the symbol labels.
+     heading; `{cell_size}` filled from the raster, and a heading wider
+     than `LEGEND_WRAP_WIDTH_MM` broken before its bracket:
+     `legend_heading`) and translating the symbol labels.
   6. CIM styling: white backgrounds on the legend and on every
      `CIMParagraphTextGraphic`, except text in `GROUP_BACKGROUNDS` groups,
      which share one background on the group's own frame (75% opaque);
+     the legend's `labelWidth` (points; wraps labels and headings, and cuts
+     a word longer than it) from `LEGEND_WRAP_WIDTH_MM`, and its headings
+     at the labels' size (user's request, 10 Dec 2026: were 14 pt v 12);
      legend columns from the page shape; legend items hide layer names, and
      headings unless in `LEGEND_HEADINGS`.
   7. Fill in the text elements (off-page ones, metadata for the map export
@@ -341,8 +367,12 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   different sources (Natural Earth / OSM: `stle_stl_pt_cap-city`,
   `tran_rds_ln_1prm`, `tran_rds_ln_2sec`, `phys_riv_ln`, `phys_lak_py`;
   railways `tran_rrd_ln`: OSM files match both members' patterns and get
-  the first, `tran_rrd_ln_osm`). OSM-only classes (e.g.
-  `tran_rds_ln_osm_0mtw`) are plain layers: on a map whose primary roads
+  the first, `tran_rrd_ln_osm`). Motorways `tran_rds_ln_0mtw` (Dec 2026,
+  user's design): Natural Earth primary roads / OSM motorway, as Natural
+  Earth's primary class includes motorways; a layer may be in several
+  choices, and if two choices on one map pick the same layer,
+  `apply_layer_choices` keeps the upper one (with a note). Other OSM-only
+  classes (`_3trt` etc.) are plain layers: on a map whose primary roads
   are Natural Earth they would still draw from OSM data if it exists (no
   national map has roads yet).
   Maps list the choice name; `find_data` (`resolve_layer_choices`) offers
@@ -353,10 +383,12 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   different files in the two views; `build_maps` filters on it.
   `PREFERRED_DATASETS` entries for a choice may be `{view: file}`.
   **Testing rule (user's, Dec 2026):** assume the user picks OSM for maps
-  at scales larger than 1:2,000,000 (event maps: Venezuela's MA806 is
+  at scales larger than 1:2,000,000 (event maps: Venezuela's MA803 to MA806 are
   1:900,000), Natural Earth otherwise (all national maps: Venezuela
   1:5,200,000, Mozambique 1:4,800,000, Nepal 1:2,100,000); railways too.
-  `preferred_datasets.json` follows it.
+  `preferred_datasets.json` follows it, with one exception (user's choice,
+  10 Dec 2026): Venezuela's event view (MA803 to MA806) uses Natural Earth for
+  rivers and lakes (roads and railways stay OSM).
 - **Feather (`carto_fea_py_all`):** not globbed. `make_feather` erases the
   chosen admin 0 polygon from `FEATHER_BACKGROUND` (the Data Scramble
   toolbox's "2.1 Create Feather" logic) into `207_carto`, and `style_feather`
@@ -474,7 +506,7 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   (user's choice, 24 Nov 2026: a heuristic is fine). Venezuela's two-line
   list gets room for three. Only `data_sources` is in `FIT_TEXT_BOXES`;
   the disclaimer could be added if a longer one is cut off.
-- MA806 (Nov 2026): built for Venezuela only, on `landscape_a3`; test
+- MA803 (was MA806; Nov 2026): built for Venezuela only, on `landscape_a3`; test
   choices are USGS's shake map of the 7.5 earthquake (`..._mi75.shp`;
   the live MA007 used `..._micombined.shp`, field `max`, which the
   standard layer file doesn't colour) and the 7.5 epicentre (user's
@@ -489,7 +521,7 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   formatting kept. The example zips on Google Drive don't yet have that
   layer file, nor Venezuela's `213_evnt` earthquake data (43 files, added
   Nov 2026). Only earthquakes have
-  an `EVENT_AREAS` entry and an MA806. Its Location map is the national
+  an `EVENT_AREAS` entry and MA803 to MA806. Its Location map is the national
   one (no event-area box beyond the layout's extent indicator). The shake
   is clipped to land (see "Views and disaster types"). The Spanish MMI class names in
   `TRANSLATIONS` were written by Claude. The standard CMF's
@@ -523,7 +555,7 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   (`2_Active_Data/232_tran/iso_tran_rds_ln_s0_osm_pp_roads.shp` etc.):
   arcpy can't relink a layer file without a data connection. QGIS
   `.qlr` twins not done (user: later). Copied to the three test copies.
-  MA806 has motorway, primary, secondary roads and railways (above the
+  MA803 to MA806 have motorway, primary, secondary roads and railways (above the
   coastline); in all maps rivers are under lakes. Venezuela's test copy got the live OSM
   roads (`_osm_pp_primary`, `_secondary`) and rivers (`_s3_osm_pp`, 76 MB
   `.shp`) via the copy tool; the Drive zip doesn't have them yet. The test
@@ -535,3 +567,21 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   out of the data sources.
 - Small admin 1 polygons are labelled as a numbered list placed by Pro
   (from the `.lyrx` label settings); on MA901 it sits partly over Colombia.
+- Population (10 Dec 2026, user's design): `popu_pop_ras_all.lyrx` in the
+  standard CMF (`8a5c27b`, not pushed), made by Claude from the standard DEM
+  layer file's structure and the live MA006's classify colorizer (7
+  classes: first transparent, cyan to blue to magenta; MA006's own
+  limits were 1, 50, 250 ...). Placeholder data path
+  `2_Active_Data/223_popu/iso_popu_pop_ras_s1_ghs_pp_100m.tif`. The
+  script fits the limits (`fit_raster_classes`: 1-3-10 series, last class
+  from the 99th percentile of cells > 0; upper bounds just below each
+  limit, as Pro's are inclusive) and the heading shows the cell size.
+  Read in blocks of rows (Venezuela's GHS raster is 13,411 x 14,236,
+  F64). Checked on live rasters (read only): Venezuela WorldPop 1 km
+  (30″, 0-3 ... 1,000-14,299), Nepal WorldPop 1 km (30″, 0-10 ...),
+  Mozambique GHSL 1 km Mollweide (1 km), Nepal GHSL 100 m. Venezuela's
+  test copy has `ven_popu_pop_ras_s1_ghs_pp_100m2025.tiff` (31 MB, a
+  `.tiff`: `.tif` patterns find `.tiff` too) and its `.aux.xml`; the
+  Drive zip doesn't yet, nor the new layer files. Mozambique and Nepal
+  test copies have no population data (no event maps there).
+  Spanish "Personas por píxel" is Claude's.

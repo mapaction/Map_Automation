@@ -189,7 +189,7 @@ OSM roads file (`npl_tran_rds_ln_s0_osm_pp_roads.shp`, 395 MB, 580,197
 roads) with only its main roads kept: `fclass` motorway, trunk, primary,
 secondary or tertiary, and their links (17,967 roads, all fields): the
 classes of the standard CMF's road layer files `tran_rds_ln_osm_0mtw` to
-`_3trt`. No Nepal map uses roads yet (only Venezuela's MA806 does).
+`_3trt`. No Nepal map uses roads yet (only Venezuela's MA803 to MA806 do).
 
 The copy tool lists neither file, so they are never overwritten or
 removed.
@@ -390,8 +390,8 @@ The questions, in order:
    layers from the project they were made in; the script removes them.
 
 For the Venezuela test: UTM `19N`, `0` (same as Main map), `2`
-(`landscape_a3`) for MA801 and MA802, `2` again for MA806. A run with no
-event map (e.g. Nepal, a flash flood, so MA806 is left out) has one layout
+(`landscape_a3`) for MA801 and MA802, `2` again for MA803 to MA806. A run with no
+event map (e.g. Nepal, a flash flood, so MA803 to MA806 are left out) has one layout
 question.
 
 ## Views and disaster types
@@ -400,13 +400,14 @@ Each map has a **view**, which sets the area its Main map shows
 (`view` in its `MapSpec`):
 
 - **national:** the whole affected country (MA801, MA802).
-- **event:** the area the disaster hit (MA806), worked out from the
+- **event:** the area the disaster hit (MA803 to MA806), worked out from the
   disaster's data. How depends on the disaster type (`EVENT_AREAS` in the
   config). For an **earthquake**: the shake map polygons with intensity 6
   or more (VI, Strong: the yellow area and above on the map), clipped to
   the country's admin 0 polygons (so shaking out at sea or across a border
   doesn't widen the map), plus a margin of 5% of the area's larger side on
-  every side.
+  every side. The area's data is found even for a map that doesn't show
+  it (e.g. the shake map, for MA806's population).
 
 The Location map shows the region in both.
 
@@ -416,15 +417,41 @@ config. The same map differs by disaster type (a shake map for an
 earthquake, a flood extent for a flood...), so a map code can have one
 `MapSpec` per type (`disaster_type`). A map is built in the version for
 the event's disaster type; a code with no version for it is left out, with
-a note. So far only MA806 for earthquakes exists.
+a note. So far only MA803 to MA806 for earthquakes exist.
 
-**MA806, "Macroseismic shakemap"** (situation overview, earthquake): MA802
+**MA803, "Shake intensity"** (situation overview, earthquake; was MA806
+"Macroseismic shakemap" until 10 Dec 2026): MA802
 plus the shake intensity (`evnt_shk_py_usgs`, 50% transparent) and the
-epicentre (`evnt_epi_pt_usgs`, labelled in the legend with its magnitude). Its admin boundaries use the **thematic** style
+epicentre (`evnt_epi_pt_usgs`, labelled in the legend with its magnitude), with the hillshade (`elev_hsh_ras_all`) directly above the shake map, so its Multiply blending shades it. Its admin boundaries use the **thematic** style
 (grey lines) rather than the **reference** style (purple admin 1 lines):
 the reference style is for maps whose subject is the admin areas, the
 thematic style for maps about something else. (The live project's MA007
 shake map used the reference style.)
+
+Three more earthquake maps are made from MA803 (`layers_from`), with the
+epicentre, roads and railways:
+
+- **MA804, "Affected area overview with {admin1} and topography":** the
+  DEM in place of the shake map (under the hillshade). Thematic admin
+  styles, as MA803.
+- **MA805, "Affected area overview with {admin1} and {admin2}":** no shake
+  map or hillshade; admin 2 lines and polygons added, and the admin
+  boundaries in the reference style, as on MA802 (the admin areas are the
+  subject).
+- **MA806, "Population density":** the population raster
+  (`popu_pop_ras_all`, people per cell, from `223_popu`) in place of the
+  shake map, under the hillshade. Its classes are fitted to the data
+  (`FIT_CLASS_LAYERS`): seven classes, 0 to the first limit then limits
+  from the series 1, 3, 10, 30 ... (0.1, 0.3 below 1), the last class
+  starting at the first limit at or above the 99th percentile of the
+  populated cells and reaching the largest value (Venezuela's GHS 100 m:
+  0, 1, 3, 10, 30, 100, 300, 14,241; 1 km data: 0, 10, 30 ... 3,000, max).
+  Each class holds low <= value < high (the last also its high). The
+  legend heading gives the cell size: "People per pixel (100 m × 100 m)",
+  "(1 km × 1 km)", or for data in degrees "(30″ × 30″)". The layer file
+  (standard CMF, Dec 2026) is loosely based on the live Venezuela MA006's:
+  the first class transparent, then cyan to blue to magenta. Patterns
+  ending `.tif` also find `.tiff` files (Venezuela's GHS raster is one).
 
 The shake data must be in **USGS ShakeMap's format**: its intensity
 polygons (`mi.shp`, saved as e.g. `ven_evnt_shk_py_s3_usgs_pp_mi75.shp`),
@@ -468,7 +495,10 @@ The map language sets:
   `default_donor_credits` and `donors` for English, and the same names
   ending `_ES`, `_FR` ... for other languages. **If a map needs one that is
   missing, the script stops and lists the fields to add.** Legend labels,
-  the "Elevation (m)" heading, "Produced by" and the layout's own fixed text
+  the "Elevation (m)" heading, "Produced by", the disaster type in the
+  heading above the title (e.g. "Venezuela (Bolivarian Republic of):
+  Earthquake", on every map when `event_description.json` has a
+  `hazard_category`) and the layout's own fixed text
   on the page ("Data Sources", "Map created by") are translated with
   `TRANSLATIONS` in the config; anything without a translation stays English,
   with a warning before the maps are built. Admin boundaries in the legend
@@ -491,7 +521,7 @@ Not translated: map name, the off-page metadata (product type, status,
 themes, scale, date, time zone...), and labels of non-admin layers (towns,
 neighbouring countries: these come from their own data fields).
 
-The test runs MA801, MA802 and MA806 in English. MA901 (MA801 in Spanish) needs
+The test runs MA801, MA802 and MA803 to MA806 in English. MA901 (MA801 in Spanish) needs
 the `_ES` texts of the Venezuela test copy.
 
 ## Map scales, scale bar and legend
@@ -539,7 +569,7 @@ Everything you are likely to change is in `map_automation_pro_config.py`:
 | `FEATHER_LAYER`, `FEATHER_BACKGROUND` | The feather layer, and the global background polygon its data is made from. |
 | `FEATHER_STEPS`, `FEATHER_STEP_PT` | The feather's fade: how many stacked white fills, and how far apart (points on the page). |
 | `PREFERRED_DATASETS` | Which dataset to use when several match a layer. Any other layer with several matches is asked about. For a `LayerChoice`, the file can be given per view: `{"national": ..., "event": ...}`. |
-| `LAYER_CHOICES` | Layers that can come from several sources, each with its own layer file (Natural Earth or OpenStreetMap settlements, primary and secondary roads, rivers, lakes; railways from OSM or any source). A map lists the choice's name (e.g. `phys_riv_ln`); the files matching any of its layers' patterns are offered together, once per view, and the layer whose pattern the chosen file matches is used. Natural Earth suits 1:10,000,000 and smaller scales, OpenStreetMap larger ones. |
+| `LAYER_CHOICES` | Layers that can come from several sources, each with its own layer file (Natural Earth or OpenStreetMap settlements, primary and secondary roads, rivers, lakes; railways from OSM or any source). A map lists the choice's name (e.g. `phys_riv_ln`); the files matching any of its layers' patterns are offered together, once per view, and the layer whose pattern the chosen file matches is used. A layer can be in several choices: motorways (`tran_rds_ln_0mtw`) are Natural Earth primary roads or OSM motorways, as Natural Earth's primary class includes motorways. If two choices on one map pick the same layer, only the upper one is kept. Natural Earth suits 1:10,000,000 and smaller scales, OpenStreetMap larger ones. |
 | `COUNTRY_NAME` | Country name on every map. `None` reads it from the admin 0 data, in the map language. |
 | `SOURCE_NAMES` | How data sources are written on the map, by language. English only where the project's `06_source.csv` lacks them (`naturalearth` → `Natural Earth`). |
 | `LOGOS_SUBFOLDER`, `LOGO_PLACEHOLDER_IMAGE`, `LOGO_GAP_MM`, `DONOR_LOGOS` | Donor logos: where they are, the placeholder picture they replace, the space between them, and each donor's logo file or folder. |
@@ -548,7 +578,9 @@ Everything you are likely to change is in `map_automation_pro_config.py`:
 | `LEGEND_EXCLUDE`, `LEGEND_HEADINGS`, `LEGEND_COLUMNS_LANDSCAPE`, `LEGEND_COLUMNS_PORTRAIT` | Main map layers left out of the legend; headings shown for some layers; legend columns. |
 | `GROUP_BACKGROUNDS` | Layout groups that share one white background (with its opacity) instead of one per text box. |
 | `FIT_TEXT_BOXES` | Text boxes made taller (upwards) when their text needs more lines; the elements above them in their layout group move up. |
-| `FIT_STRETCH_LAYERS` | Raster layers (the DEM) whose colour stretch and legend labels are fitted to the chosen data; the fitted layer file is saved next to the map's project. |
+| `FIT_STRETCH_LAYERS` | Raster layers (the DEM) whose colour stretch and legend labels are fitted to the chosen data; the fitted layer file is saved next to the map's project. National maps fit the whole raster; event maps only the cells inside the event's area (e.g. Venezuela: -8 to 4,829 m on MA801, 0 to 2,710 m on MA804). |
+| `LEGEND_WRAP_WIDTH_MM` | Legend labels and headings wrap at this width (55 mm); a wider heading breaks before its bracket ("People per pixel" / "(100 m × 100 m)"). Headings get the labels' font size. |
+| `FIT_CLASS_LAYERS`, `CLASS_LIMIT_STEPS`, `CLASS_TOP_PERCENTILE` | Raster layers of counts (population) whose classes are fitted to the chosen data in the same way: limits from the 1-3-10 series, the last class starting at the 99th percentile of the cells above 0. See MA806 in "Views and disaster types". |
 | `LAYERS`, `MAPS` | Every layer that can be used, and the map products made from them (each with its map language, view and, if only for one, disaster type). A `LayerSpec` can hide the affected country (`exclude_affected_country`), show only it (`only_affected_country`, a field with the lower-case ISO3 code), turn labels off (`labels=False`) or have the user choose one of its features (`choose_feature`, e.g. the epicentre). A map's `layers` list is its drawing order, top first; the feather is on top (the epicentre above it). A map can instead take another map's layers with `layers_from` and change them with `remove_layers`, `replace_layers` (swap one for another in its place) and `add_layers` (each new layer drawn directly above a named one), e.g. MA802 is MA801 without the DEM and hillshade. |
 
 Event details (GLIDE number, time zone, country language, contact email,
@@ -561,11 +593,13 @@ disclaimer, donor credit and donors in each map language, JPEG resolution) come 
   from the test data (about 60 seconds each). **MA802** (country overview
   with admin 1 boundaries: MA801 without the DEM and hillshade, so no
   topography in the legend) builds for Mozambique (Nov 2026).
-- **MA806** (earthquake situation overview, "Macroseismic shakemap",
-  event view) builds for Venezuela (27 Nov 2026), on `landscape_a3` only,
-  with USGS's shake map and epicentre of the magnitude 7.5 earthquake. Other
-  disaster types have no MA806 yet. Its Location map is the same as the
-  national maps'.
+- **MA803** (earthquake situation overview, "Shake intensity", event
+  view; was MA806) builds for Venezuela (27 Nov 2026), on `landscape_a3`
+  only, with USGS's shake map and epicentre of the magnitude 7.5
+  earthquake. **MA804** (topography), **MA805** (admin 1 and 2) and
+  **MA806** (population density) build for Venezuela too (10 Dec 2026).
+  Other disaster types have none of these yet. Their Location map is the
+  same as the national maps'.
 - The script has only been run in the test copy so far. A run as a
   notebook inside ArcGIS Pro (in the live Venezuela project and the test
   copy) hung while building the first map, which is why it is a script

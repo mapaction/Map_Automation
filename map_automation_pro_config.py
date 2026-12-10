@@ -18,7 +18,7 @@ from typing import NamedTuple
 TEST_MODE = True
 
 # Map codes to build on this run. None builds every map in MAPS below.
-MAPS_TO_RUN = ["MA801", "MA802", "MA806"]
+MAPS_TO_RUN = ["MA801", "MA802", "MA803", "MA804", "MA805", "MA806"]
 # English and Spanish versions together. MA901 needs Spanish texts (_ES
 # fields) in event_description.json, e.g. in the Venezuela test copy, not
 # Nepal's or Mozambique's:
@@ -108,6 +108,10 @@ TRANSLATIONS = {
         "Secondary road": "Carretera secundaria",
         "Rail": "Ferrocarril",
         "Elevation (m)": "Elevación (m)",
+        "People per pixel ({cell_size})": "Personas por píxel ({cell_size})",
+        # Disaster types (hazard_category), after the country name in the heading
+        "Earthquake": "Terremoto",
+        "Flash flood": "Inundación repentina",
         # Earthquakes (Modified Mercalli Intensity classes)
         "Shake intensity (MMI)": "Intensidad sísmica (MMI)",
         "Epicentre (magnitude {mag})": "Epicentro (magnitud {mag})",
@@ -220,6 +224,7 @@ SOURCE_NAMES = {
     "geobnd": {"EN": None, "ES": "geoboundaries.org"},
     "geodar": {"EN": "Geodar", "ES": "Geodar"},
     "geoeye": {"EN": None, "ES": "GeoEye"},
+    "ghs": {"EN": "Global Human Settlement Layer", "ES": "Global Human Settlement Layer"},
     "ghsl": {"EN": "Global Human Settlement Layer", "ES": "Global Human Settlement Layer"},
     "gist": {"EN": None, "ES": "Geographic Information Support Team"},
     "gmted": {"EN": "GMTED", "ES": "GMTED"},
@@ -404,6 +409,8 @@ LAYERS = [
     LayerSpec("admn_ad2_ln_all_reference", "_admn_ad2_ln_*.shp", "202_admn", MAIN),
     LayerSpec("elev_dem_ras_all", "_elev_dem_ras_*.tif", "211_elev", MAIN),
     LayerSpec("elev_hsh_ras_all", "_elev_hsh_ras_*.tif", "211_elev", MAIN),
+    # Population: people per cell (a count, e.g. GHS or WorldPop 100 m)
+    LayerSpec("popu_pop_ras_all", "_popu_pop_ras_*.tif", "223_popu", MAIN),
     LayerSpec("admn_ad1_py_all_reference", "_admn_ad1_py_*.shp", "202_admn", MAIN),
     LayerSpec("admn_ad1_py_all_thematic", "_admn_ad1_py_*.shp", "202_admn", MAIN),
     LayerSpec("admn_ad2_py_all_reference", "_admn_ad2_py_*.shp", "202_admn", MAIN),
@@ -443,6 +450,9 @@ class LayerChoice(NamedTuple):
     The choice is made once for each view (VIEWS below), as the views show
     different scales: Natural Earth suits small scales (1:10,000,000 and
     smaller), OpenStreetMap larger ones.
+
+    A layer can belong to several choices. If two choices on one map pick
+    the same layer, only the upper one is kept.
     """
     name: str
     layers: tuple
@@ -451,6 +461,10 @@ class LayerChoice(NamedTuple):
 
 LAYER_CHOICES = [
     LayerChoice("stle_stl_pt_cap-city", ("stle_stl_pt_natearth_cap-city", "stle_stl_pt_osm_cap-city")),
+    # Natural Earth has no motorway class: its primary roads include them. If
+    # it is chosen for both, the map keeps one Natural Earth primary road
+    # layer (the upper one).
+    LayerChoice("tran_rds_ln_0mtw", ("tran_rds_ln_natearth_1prm", "tran_rds_ln_osm_0mtw")),
     LayerChoice("tran_rds_ln_1prm", ("tran_rds_ln_natearth_1prm", "tran_rds_ln_osm_1prm")),
     LayerChoice("tran_rds_ln_2sec", ("tran_rds_ln_natearth_2sec", "tran_rds_ln_osm_2sec")),
     # OSM railway files match both patterns, so get the OSM layer file (listed first).
@@ -635,11 +649,26 @@ ADMIN_LEVEL_NAMES = {
 # (.aprx). The standard layer file is not changed.
 FIT_STRETCH_LAYERS = ["elev_dem_ras_all"]
 
+# Raster layers whose layer file's classes (limits and legend labels) are
+# fitted to the chosen data, in the same way: rasters of counts (people per
+# cell). The colours and the number of classes stay the layer file's. The
+# classes are 0 to the first limit, then limits from the series
+# CLASS_LIMIT_STEPS x 10^n (0.1, 0.3, 1, 3, 10, 30 ...), the last class
+# reaching the data's largest value. The last class starts at the first
+# limit at or above CLASS_TOP_PERCENTILE of the cells above 0 (so about 1% of
+# the populated cells are in it), e.g. 0, 1, 3, 10, 30, 100, 300, 14,241 for
+# 100 m cells. Labels have as many decimals as the smallest limit needs.
+FIT_CLASS_LAYERS = ["popu_pop_ras_all"]
+CLASS_LIMIT_STEPS = (1, 3)
+CLASS_TOP_PERCENTILE = 99
+
 # Legend headings: the legend hides layer names and headings, except for
 # these layers, which show this heading above their symbols.
 LEGEND_HEADINGS = {
     "elev_dem_ras_all": "Elevation (m)",
     "evnt_shk_py_usgs": "Shake intensity (MMI)",
+    # {cell_size}: the raster's cell size, e.g. "100 m × 100 m" or "30″ × 30″"
+    "popu_pop_ras_all": "People per pixel ({cell_size})",
 }
 
 # Legend labels for layers whose layer file's symbol has none (or the wrong
@@ -654,6 +683,12 @@ LEGEND_LABELS = {
 # Layers whose legend only lists the classes seen on the map (e.g. not the
 # shake intensities outside the map's area).
 LEGEND_VISIBLE_CLASSES_ONLY = ["evnt_shk_py_usgs"]
+
+# Legend text (labels and headings) wraps onto a new line at this width (mm).
+# Wide enough for the usual labels, e.g. "Epicentre (magnitude 7.5)"; a
+# heading wider than this breaks before its bracket instead ("People per
+# pixel" / "(100 m × 100 m)"). Headings are given the labels' font size.
+LEGEND_WRAP_WIDTH_MM = 55
 
 # Legend columns, by the shape of the layout's page.
 LEGEND_COLUMNS_LANDSCAPE = 1
@@ -775,14 +810,14 @@ MAPS = [
         language="EN",
     ),
     # Situation overview: the disaster itself, over the area it hit
-    # ("event" view). Each disaster type has its own MA806.
+    # ("event" view). Each disaster type has its own MA803 to MA806.
     # Earthquake: MA802 with the shake map and epicentre, roads and
     # railways, and the admin boundaries in the thematic style (grey, not
     # the reference style's purple: on this map they are not the subject).
     MapSpec(
-        code="MA806",
-        output_name="situation-overview-macroseismic-shakemap",
-        title="Macroseismic shakemap",
+        code="MA803",
+        output_name="situation-overview-shake-intensity",
+        title="Shake intensity",
         summary="Shake intensity of the earthquake (Modified Mercalli Intensity) and its epicentre",
         view="event",
         disaster_type="earthquake",
@@ -795,11 +830,58 @@ MAPS = [
         add_layers={
             "evnt_epi_pt_usgs": "carto_fea_py_all",  # on top, so never faded
             "evnt_shk_py_usgs": "admn_ad1_py_all_thematic",  # 50% transparent, over the admin polygons
-            "tran_rds_ln_osm_0mtw": "elev_cst_ln_all",  # OSM only: Natural Earth has no motorway class
+            "elev_hsh_ras_all": "evnt_shk_py_usgs",  # above the shake map: its Multiply blending shades it
+            "tran_rds_ln_0mtw": "elev_cst_ln_all",
             "tran_rds_ln_1prm": "elev_cst_ln_all",
             "tran_rds_ln_2sec": "elev_cst_ln_all",
             "tran_rrd_ln": "elev_cst_ln_all",
         },
+        language="EN",
+    ),
+    # MA803 with the topography (DEM, under the hillshade) instead of the shake map
+    MapSpec(
+        code="MA804",
+        output_name="affected-area-overview-with-admin1-and-topography",
+        title="Affected area overview with {admin1} and topography",
+        summary="Area affected by the earthquake, with admin 1 boundaries and topography",
+        view="event",
+        disaster_type="earthquake",
+        layers_from="MA803",
+        replace_layers={"evnt_shk_py_usgs": "elev_dem_ras_all"},
+        language="EN",
+    ),
+    # MA803 with admin 2 boundaries, without the shake map and hillshade. As
+    # on MA802, the admin areas are the subject, so the reference style.
+    MapSpec(
+        code="MA805",
+        output_name="affected-area-overview-with-admin1-and-admin2",
+        title="Affected area overview with {admin1} and {admin2}",
+        summary="Area affected by the earthquake, with admin 1 and admin 2 boundaries",
+        view="event",
+        disaster_type="earthquake",
+        layers_from="MA803",
+        remove_layers=["evnt_shk_py_usgs", "elev_hsh_ras_all"],
+        replace_layers={
+            "admn_ad0_ln_all_thematic": "admn_ad0_ln_all_reference",
+            "admn_ad1_ln_all_thematic": "admn_ad1_ln_all_reference",
+            "admn_ad1_py_all_thematic": "admn_ad1_py_all_reference",
+        },
+        add_layers={
+            "admn_ad2_ln_all_reference": "phys_lak_py",  # under the admin 1 lines
+            "admn_ad2_py_all_reference": "admn_ad0_py_all_thematic",  # under the admin 1 polygons
+        },
+        language="EN",
+    ),
+    # MA803 with the population instead of the shake map
+    MapSpec(
+        code="MA806",
+        output_name="affected-area-population-density",
+        title="Population density",
+        summary="Population (people per pixel) in the area affected by the earthquake",
+        view="event",
+        disaster_type="earthquake",
+        layers_from="MA803",
+        replace_layers={"evnt_shk_py_usgs": "popu_pop_ras_all"},
         language="EN",
     ),
 ]

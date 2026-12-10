@@ -231,6 +231,15 @@ def translate_phrases(text, language):
     return text
 
 
+def country_heading(country, event, language):
+    """The heading above the map title: the country name, then the disaster
+    type if the event has one, in the map language, e.g. 'Venezuela
+    (Bolivarian Republic of): Earthquake'."""
+    if not event.disaster_type:
+        return country
+    return f"{country}: {translate(event.disaster_type.capitalize(), language)}"
+
+
 def map_language(map_spec):
     """The map language: the MapSpec's, else English."""
     return (map_spec.language or "EN").strip().upper()
@@ -466,10 +475,13 @@ def data_source_of(dataset):
 
 
 def find_candidates(spec, event, paths):
+    """The data files matching a layer's pattern. A pattern ending in .tif
+    also finds .tiff files (GeoTIFFs come with either)."""
     prefix = {"country": event.iso3, "world": cfg.WORLD_PREFIX, "region": "reg"}[spec.prefix]
     folder = paths.active_data / spec.folder
-    return sorted(p for p in folder.glob(prefix + spec.pattern)
-                  if p.is_file() and not p.stem.lower().endswith(cfg.CLIPPED_SUFFIX.lower()))
+    patterns = [spec.pattern] + ([spec.pattern + "f"] if spec.pattern.lower().endswith(".tif") else [])
+    return sorted({p for pattern in patterns for p in folder.glob(prefix + pattern)
+                   if p.is_file() and not p.stem.lower().endswith(cfg.CLIPPED_SUFFIX.lower())})
 
 
 def ask_user_to_choose(names, candidates, what="", notes=None):
@@ -562,6 +574,9 @@ def resolve_layer_choices(maps, event, paths, preferred_datasets):
                                  [f"styled with {styles[c]}" for c in candidates])
         if dataset is not None:
             spec = specs[styles[dataset]]._replace(view=view)
+            if resolved.get(spec, dataset) != dataset:
+                print(f"  * '{spec.layer}' was chosen twice on the {view} maps, with different "
+                      f"files: using {dataset.name}, not {resolved[spec].name}")
             chosen[(choice.name, view)] = spec
             resolved[spec] = dataset
     return chosen, resolved
@@ -570,7 +585,9 @@ def resolve_layer_choices(maps, event, paths, preferred_datasets):
 def apply_layer_choices(maps, chosen):
     """The maps with each LayerChoice name in their layers replaced by the
     layer chosen for their view, or left out if no data was found for it.
-    Returns (maps, notes on the choices left out)."""
+    If two choices give the same layer (e.g. Natural Earth primary roads for
+    both motorways and primary roads), only the upper one is kept.
+    Returns (maps, notes on the choices and layers left out)."""
     names = {c.name for c in cfg.LAYER_CHOICES}
     new_maps, notes = [], []
     for map_spec in maps:
@@ -579,7 +596,12 @@ def apply_layer_choices(maps, chosen):
             if name not in names:
                 layers.append(name)
             elif (name, map_spec.view) in chosen:
-                layers.append(chosen[(name, map_spec.view)].layer)
+                layer = chosen[(name, map_spec.view)].layer
+                if layer in layers:
+                    notes.append(f"{map_spec.code}: '{name}' uses '{layer}', which is already on the "
+                                 "map, so it is left out")
+                else:
+                    layers.append(layer)
             else:
                 notes.append(f"{map_spec.code}: no data found for '{name}' (none of its layers' "
                              "patterns match a file), so it is left out")
@@ -741,6 +763,19 @@ def event_area(disaster_type, resolved, spatial_reference):
 # =============================================================================
 # Clipping data to the land (e.g. the shake map, which covers the sea too)
 # =============================================================================
+
+def event_area_specs(run):
+    """The LayerSpecs (Main map) of the EVENT_AREAS layer that sets the area
+    of this run's "event" view maps, if no map in the run shows it (e.g. the
+    shake map, for an earthquake map of population): its data is still
+    needed."""
+    area = cfg.EVENT_AREAS.get(run.event.disaster_type)
+    if area is None or not any(m.view == "event" for m in run.maps):
+        return []
+    if any(s.layer == area.layer and s.frame == MAIN for s in run.specs):
+        return []
+    return [s for s in cfg.LAYERS if s.layer == area.layer and s.frame == MAIN]
+
 
 def land_spec():
     """The LayerSpec whose data is the land (LAND_LAYER, Main map)."""
@@ -1028,9 +1063,9 @@ def validate_config():
                 problems.append(f"{code}: an 'event' view map needs a disaster_type")
             elif area is None:
                 problems.append(f"{code}: no EVENT_AREAS entry for '{disaster_type}'")
-            elif area.layer not in map_spec.layers or area.layer not in layers_by_frame.get(MAIN, set()):
-                problems.append(f"{code}: its area comes from '{area.layer}' (EVENT_AREAS), which must "
-                                "be one of its layers, in the Main map")
+            elif area.layer not in layers_by_frame.get(MAIN, set()):
+                problems.append(f"{code}: its area comes from '{area.layer}' (EVENT_AREAS), which has "
+                                "no entry in LAYERS for the Main map")
 
     if cfg.CLIP_TO_LAND and cfg.LAND_LAYER not in layers_by_frame.get(MAIN, set()):
         problems.append(f"LAND_LAYER: '{cfg.LAND_LAYER}' has no entry in LAYERS for the Main map")
@@ -1119,10 +1154,11 @@ def legend_layers(map_spec):
     return [n for n in map_spec.layers if n in main_layers and n not in cfg.LEGEND_EXCLUDE]
 
 
-def untranslated_text(map_spec, language, paths):
+def untranslated_text(map_spec, language, paths, event):
     """English legend labels and headings of a map with no translation in
-    TRANSLATIONS for its language (a MapLanguage). Admin boundaries named
-    from ADMIN_LEVEL_NAMES are skipped."""
+    TRANSLATIONS for its language (a MapLanguage), and the event's disaster
+    type (in the heading). Admin boundaries named from ADMIN_LEVEL_NAMES are
+    skipped."""
     missing = set()
     for name in legend_layers(map_spec):
         if name in cfg.LEGEND_LABELS and name not in language.level_names:
@@ -1134,6 +1170,8 @@ def untranslated_text(map_spec, language, paths):
             translate(cfg.LEGEND_HEADINGS[name], language.code, missing)
     for phrase in ("Produced by",):
         translate(phrase, language.code, missing)
+    if event.disaster_type:
+        translate(event.disaster_type.capitalize(), language.code, missing)
     return sorted(missing)
 
 
@@ -1288,6 +1326,38 @@ def legend_label(name, language, features):
     return re.sub(r"\{\w+\}", "", text).strip()
 
 
+def legend_label_size(layout):
+    """The font size (points) of the legend's labels in the layout, which
+    style_layout gives the headings too."""
+    for element in layout.getDefinition("V3").elements:
+        if type(element).__name__ == "CIMLegend":
+            for item in [element.defaultLegendItem] + list(element.items or []):
+                symbol = getattr(getattr(item, "labelSymbol", None), "symbol", None)
+                if symbol is not None and symbol.height:
+                    return symbol.height
+    return 10
+
+
+def legend_heading(layer, language, size=10):
+    """A LEGEND_HEADINGS heading in the map language, with {cell_size}
+    filled in from the layer's raster (cell_size_text). If it is wider than
+    LEGEND_WRAP_WIDTH_MM at `size` points (estimated), it breaks before its
+    bracket ('People per pixel' / '(100 m × 100 m)'); the legend would
+    otherwise wrap it at a word inside the brackets."""
+    text = translate(cfg.LEGEND_HEADINGS[layer.name], language)
+    if "{cell_size}" in text:
+        try:
+            cell = cell_size_text(layer.dataSource)
+        except Exception as error:
+            print(f"  * could not read the cell size of {layer.name}'s data ({error})")
+            cell = ""
+        text = text.replace("{cell_size}", cell).replace(" ()", "")
+    width_mm = len(text) * size * MM_PER_POINT * CHAR_WIDTH_PER_SIZE
+    if width_mm > cfg.LEGEND_WRAP_WIDTH_MM and " (" in text:
+        text = text.replace(" (", "\n(", 1)
+    return text
+
+
 def fill_legend(layout, main_map, language, features):
     """List the Main map's layers in the layout's legend, in drawing order,
     except those in LEGEND_EXCLUDE, with their labels in the map language
@@ -1300,6 +1370,7 @@ def fill_legend(layout, main_map, language, features):
         print("  * this layout has no legend")
         return
     legend = legends[0]
+    label_size = legend_label_size(layout)
     legend.syncNewLayer = False
     for item in list(legend.items):
         legend.removeItem(item)
@@ -1313,7 +1384,7 @@ def fill_legend(layout, main_map, language, features):
                 translate_symbol_labels(layer, language.code)
             legend.addItem(layer, "BOTTOM")
             if layer.name in cfg.LEGEND_HEADINGS:
-                set_legend_heading(layer, translate(cfg.LEGEND_HEADINGS[layer.name], language.code))
+                set_legend_heading(layer, legend_heading(layer, language.code, label_size))
     for item in legend.items:
         if item.name in cfg.LEGEND_VISIBLE_CLASSES_ONLY:
             try:
@@ -1400,9 +1471,12 @@ def style_layout(layout):
             element.fittingStrategy = "AdjustFrame"
             landscape = layout.pageWidth > layout.pageHeight
             element.columns = cfg.LEGEND_COLUMNS_LANDSCAPE if landscape else cfg.LEGEND_COLUMNS_PORTRAIT
+            element.labelWidth = cfg.LEGEND_WRAP_WIDTH_MM / MM_PER_POINT  # points
             for item in element.items:
                 item.showLayerName = False
                 item.showHeading = item.name in cfg.LEGEND_HEADINGS
+                if item.headingSymbol and item.labelSymbol:  # headings as large as the labels
+                    item.headingSymbol.symbol.height = item.labelSymbol.symbol.height
             gap = 2
         elif is_text:
             if element.graphic.frame is None:
@@ -1449,7 +1523,7 @@ def update_text(layout, map_spec, version, event, language, sources, main_projec
         "map_name": map_name,
         "scale": scale_text(layout),
         "map_no": f"{map_spec.code} {version}",
-        "country": language.country,
+        "country": country_heading(language.country, event, code),
         "glide_no": event.glide,
         "time_zone": event.time_zone,
         "create_date_time": time.strftime("%d %b %Y / %H:%M"),
@@ -1770,12 +1844,36 @@ RASTER_SUFFIXES = {".tif", ".tiff", ".img", ".jp2", ".dem"}
 STRETCH_HISTOGRAM_BINS = 256
 
 
-def raster_stretch_stats(dataset):
+def raster_window(raster, extent):
+    """(lower left corner, columns, rows) of the raster's cells covering
+    `extent` (an arcpy.Extent in any coordinate system), for
+    RasterToNumPyArray. None if they don't overlap."""
+    if extent.spatialReference is not None and raster.spatialReference is not None:
+        extent = extent.projectAs(raster.spatialReference)
+    full, width, height = raster.extent, raster.meanCellWidth, raster.meanCellHeight
+    first_col = max(0, math.floor((extent.XMin - full.XMin) / width))
+    last_col = min(raster.width, math.ceil((extent.XMax - full.XMin) / width))
+    first_row = max(0, math.floor((full.YMax - extent.YMax) / height))
+    last_row = min(raster.height, math.ceil((full.YMax - extent.YMin) / height))
+    if last_col <= first_col or last_row <= first_row:
+        return None
+    corner = arcpy.Point(full.XMin + first_col * width, full.YMax - last_row * height)
+    return corner, last_col - first_col, last_row - first_row
+
+
+def raster_stretch_stats(dataset, extent=None):
     """Statistics of a raster's band 1, in the form a stretch colorizer
-    stores them (CIM 'StatsHistogram'), ignoring NoData."""
+    stores them (CIM 'StatsHistogram'), ignoring NoData. With an extent
+    (arcpy.Extent), only of the cells inside it."""
     import numpy  # ships with ArcGIS Pro
     raster = arcpy.Raster(str(dataset))
-    values = arcpy.RasterToNumPyArray(raster)
+    if extent is None:
+        values = arcpy.RasterToNumPyArray(raster)
+    else:
+        window = raster_window(raster, extent)
+        if window is None:
+            raise ValueError("the raster doesn't cover the map's area")
+        values = arcpy.RasterToNumPyArray(raster, *window)
     if values.ndim == 3:
         values = values[0]
     if raster.noDataValue is not None:
@@ -1792,13 +1890,121 @@ def raster_stretch_stats(dataset):
             "resolution": (high - low) / (STRETCH_HISTOGRAM_BINS - 1)}
 
 
-def adapted_stretch_layer_file(layer_file, dataset, folder):
-    """A copy of a raster layer file whose stretch colorizer is fitted to
-    this dataset's values: its stored statistics, and its legend's lowest
-    and highest labels (e.g. '-20' and '5035' in the standard elevation
-    file, from another country). Written to folder; returns its path, or
-    None (use the layer file as it is) if it has no stretch colorizer."""
-    if layer_file.stem not in cfg.FIT_STRETCH_LAYERS or dataset.suffix.lower() not in RASTER_SUFFIXES:
+def positive_raster_values(dataset, rows_per_block=1000):
+    """The values above 0 of a raster's band 1 (NoData left out), read a
+    block of rows at a time, as a population raster can be too big to read
+    at once (most of its cells are 0 or NoData)."""
+    import numpy  # ships with ArcGIS Pro
+    raster = arcpy.Raster(str(dataset))
+    extent, cell_height = raster.extent, raster.meanCellHeight
+    parts = []
+    for first in range(0, raster.height, rows_per_block):
+        rows = min(rows_per_block, raster.height - first)
+        corner = arcpy.Point(extent.XMin, extent.YMax - (first + rows) * cell_height)
+        block = arcpy.RasterToNumPyArray(raster, corner, raster.width, rows)
+        if block.ndim == 3:
+            block = block[0]
+        if raster.noDataValue is not None:
+            block = block[block != raster.noDataValue]
+        block = block[block > 0]
+        parts.append(block[numpy.isfinite(block)] if block.dtype.kind == "f" else block)
+    return numpy.concatenate(parts).astype("float64") if parts else numpy.array([])
+
+
+def log_step(index):
+    """The class limit series 1, 3, 10, 30, 100 ... by index (0 is 1; -1 is
+    0.3, -2 is 0.1 ...), rounded so 0.3 is not 0.30000000000000004."""
+    multiplier = cfg.CLASS_LIMIT_STEPS[index % len(cfg.CLASS_LIMIT_STEPS)]
+    power = index // len(cfg.CLASS_LIMIT_STEPS)
+    return round(multiplier * 10.0 ** power, max(0, -power))
+
+
+def class_limits(values, classes):
+    """Class limits for a raster of counts (values: its values above 0):
+    0, then classes - 1 steps of the 1-3-10 series, the highest being the
+    first at or above CLASS_TOP_PERCENTILE of the values (lowered if needed
+    to stay below the largest value), then the largest value. Returns
+    (limits, decimal places for the labels)."""
+    import numpy  # ships with ArcGIS Pro
+    largest = float(values.max())
+    target = float(numpy.percentile(values, cfg.CLASS_TOP_PERCENTILE))
+    top = 0
+    while log_step(top) < target:
+        top += 1
+    while log_step(top - 1) >= target:
+        top -= 1
+    while log_step(top) >= largest:
+        top -= 1
+    steps = [log_step(index) for index in range(top - classes + 2, top + 1)]
+    decimals = max(0, -math.floor(math.log10(steps[0])))
+    return [0] + steps + [largest], decimals
+
+
+def format_limit(value, decimals):
+    """A class limit for a legend label, e.g. '1,000' or '0.3'."""
+    return f"{value:,.{decimals}f}"
+
+
+def fit_raster_classes(colorizer, dataset):
+    """Fit a classify colorizer's limits and labels to a raster of counts
+    (class_limits), keeping its colours. Each class holds low <= value <
+    high, the last one also its high (the largest value): Pro puts a value
+    equal to a class's upper bound in that class, so each upper bound but the
+    last is set just below the limit. Returns the limits, for a message."""
+    breaks = colorizer.get("classBreaks") or []
+    if len(breaks) < 2:
+        raise ValueError("the layer file's colorizer has fewer than 2 classes")
+    values = positive_raster_values(dataset)
+    if values.size == 0:
+        raise ValueError("the raster has no values above 0")
+    limits, decimals = class_limits(values, len(breaks))
+    top = math.ceil(limits[-1] * 10 ** decimals) / 10 ** decimals
+    for index, raster_class in enumerate(breaks):
+        low, high = limits[index], limits[index + 1]
+        last = index == len(breaks) - 1
+        raster_class["upperBound"] = high if last else math.nextafter(high, -math.inf)
+        raster_class["label"] = f"{format_limit(low, decimals)} - {format_limit(top if last else high, decimals)}"
+    colorizer["classificationMethod"] = "Manual"
+    return [format_limit(limit, decimals) for limit in limits[:-1]] + [format_limit(top, decimals)]
+
+
+def cell_size_text(dataset):
+    """A raster's cell size for a legend heading, e.g. '100 m × 100 m',
+    '1.1 km × 1.1 km' or '30″ × 30″' (degrees, in arc-seconds)."""
+    raster = arcpy.Raster(str(dataset))
+    sizes = (raster.meanCellWidth, raster.meanCellHeight)
+    reference = raster.spatialReference
+    if reference is not None and reference.type == "Geographic":
+        seconds = [size * 3600 for size in sizes]
+        if min(seconds) >= 60:
+            texts = [f"{round(s / 60, 1):g}′" for s in seconds]
+        else:
+            texts = [f"{round(s, 1):g}″" for s in seconds]
+    else:
+        unit = reference.linearUnitName.lower() if reference is not None else ""
+        if unit not in ("meter", "metre", ""):
+            texts = [f"{round(s, 1):g} {reference.linearUnitName}" for s in sizes]
+        elif min(sizes) >= 1000:
+            texts = [f"{round(s / 1000, 1):g} km" for s in sizes]
+        else:
+            texts = [f"{round(s, 1):g} m" for s in sizes]
+    return f"{texts[0]} × {texts[1]}"
+
+
+def adapted_layer_file(layer_file, dataset, folder, extent=None):
+    """A copy of a raster layer file whose colours are fitted to this
+    dataset's values. FIT_STRETCH_LAYERS (a stretch colorizer): its stored
+    statistics, and its legend's lowest and highest labels (e.g. '-20' and
+    '5035' in the standard elevation file, from another country), from the
+    cells inside `extent` if given (an event map's area), else all of them.
+    FIT_CLASS_LAYERS (a classify colorizer): its class limits and labels
+    (fit_raster_classes). Written to folder; returns its path, or None (use
+    the layer file as it is)."""
+    if dataset.suffix.lower() not in RASTER_SUFFIXES:
+        return None
+    if layer_file.stem in cfg.FIT_CLASS_LAYERS:
+        return adapted_classes_layer_file(layer_file, dataset, folder)
+    if layer_file.stem not in cfg.FIT_STRETCH_LAYERS:
         return None
     try:
         definition = json.loads(layer_file.read_text(encoding="utf-8-sig"))
@@ -1806,7 +2012,7 @@ def adapted_stretch_layer_file(layer_file, dataset, folder):
                       if (layer.get("colorizer") or {}).get("type") == "CIMRasterStretchColorizer"]
         if not colorizers:
             return None
-        stats = raster_stretch_stats(dataset)
+        stats = raster_stretch_stats(dataset, extent)
         for colorizer in colorizers:
             colorizer["stretchStats"] = stats
             classes = colorizer.get("stretchClasses") or []
@@ -1819,7 +2025,8 @@ def adapted_stretch_layer_file(layer_file, dataset, folder):
         folder.mkdir(parents=True, exist_ok=True)
         target = folder / layer_file.name
         target.write_text(json.dumps(definition, indent=2, ensure_ascii=False), encoding="utf-8")
-        print(f"  {layer_file.stem}: stretch fitted to {dataset.name} "
+        where = " inside the map's area" if extent is not None else ""
+        print(f"  {layer_file.stem}: stretch fitted to {dataset.name}{where} "
               f"({stats['min']:.0f} to {stats['max']:.0f})")
         return target
     except Exception as error:
@@ -1828,10 +2035,33 @@ def adapted_stretch_layer_file(layer_file, dataset, folder):
         return None
 
 
-def add_map_layers(aprx, map_spec, resolved, paths):
-    """Add and link the layers of one map. FIT_STRETCH_LAYERS are added
-    from a copy of their layer file with the stretch fitted to the data,
-    saved next to the project. Returns the data sources used."""
+def adapted_classes_layer_file(layer_file, dataset, folder):
+    """adapted_layer_file for a classify colorizer."""
+    try:
+        definition = json.loads(layer_file.read_text(encoding="utf-8-sig"))
+        colorizers = [layer["colorizer"] for layer in definition.get("layerDefinitions", [])
+                      if (layer.get("colorizer") or {}).get("type") == "CIMRasterClassifyColorizer"]
+        if not colorizers:
+            print(f"  * {layer_file.name} has no classified colours to fit; using it as it is")
+            return None
+        for colorizer in colorizers:
+            limits = fit_raster_classes(colorizer, dataset)
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / layer_file.name
+        target.write_text(json.dumps(definition, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"  {layer_file.stem}: classes fitted to {dataset.name} ({', '.join(limits)})")
+        return target
+    except Exception as error:
+        print(f"  * could not fit {layer_file.name}'s classes to {dataset.name} ({error}); "
+              "using it as it is")
+        return None
+
+
+def add_map_layers(aprx, map_spec, resolved, paths, extent=None):
+    """Add and link the layers of one map. FIT_STRETCH_LAYERS and
+    FIT_CLASS_LAYERS are added from a copy of their layer file with the
+    colours fitted to the data, saved next to the project (a stretch to
+    the cells inside `extent`, the area of an event map, if given). Returns the data sources used."""
     specs_by_frame = {(s.frame, s.layer): s for s in resolved}
     sources = set()
     fitted = {}  # (layer name, dataset) -> adapted layer file, made once per map
@@ -1843,8 +2073,8 @@ def add_map_layers(aprx, map_spec, resolved, paths):
             layer_file = paths.layer_files / (name + cfg.LAYER_FILE_EXT)
             key = (name, resolved[spec])
             if key not in fitted:
-                fitted[key] = adapted_stretch_layer_file(layer_file, resolved[spec],
-                                                         Path(aprx.filePath).parent)
+                fitted[key] = adapted_layer_file(layer_file, resolved[spec], Path(aprx.filePath).parent,
+                                                 extent if map_obj.name == MAIN else None)
             layer = add_layer(map_obj, fitted[key] or layer_file, name)
             if layer is None:
                 continue
@@ -2201,7 +2431,8 @@ def build_map(map_spec, resolved, event, choices, language, paths):
     # 1. Add the layers, save, and close the project.
     progress("adding the layers")
     aprx = arcpy.mp.ArcGISProject(str(project_file))
-    sources = add_map_layers(aprx, map_spec, resolved, paths)
+    sources = add_map_layers(aprx, map_spec, resolved, paths,
+                             choices.event_extent if map_spec.view == "event" else None)
     save_with_retry(aprx)
     del aprx
     gc.collect()  # releases arcpy's file lock on the .aprx
@@ -2403,10 +2634,11 @@ def find_data(run):
     Returns (the run with those maps, {LayerSpec: dataset Path},
     {layer name: ChosenFeature})."""
     print("Finding data")
-    feather_specs = [s for s in run.specs if s.layer == cfg.FEATHER_LAYER]
-    to_resolve = [s for s in run.specs if s not in feather_specs]
-    clipping = any(s.layer in cfg.CLIP_TO_LAND for s in run.specs)
-    extra_land = clipping and not any(s.layer == cfg.LAND_LAYER for s in run.specs)
+    specs = run.specs + event_area_specs(run)  # the area's data, even if no map shows it
+    feather_specs = [s for s in specs if s.layer == cfg.FEATHER_LAYER]
+    to_resolve = [s for s in specs if s not in feather_specs]
+    clipping = any(s.layer in cfg.CLIP_TO_LAND for s in specs)
+    extra_land = clipping and not any(s.layer == cfg.LAND_LAYER for s in specs)
     if extra_land:  # the land is needed for clipping, though no map shows it
         to_resolve.append(land_spec())
     resolved = resolve_datasets(to_resolve, run.event, run.paths, run.preferred_datasets)
@@ -2475,7 +2707,7 @@ def check_before_building(run, resolved, languages):
     warnings = check_layer_files(run.specs, paths) + list(run.notes)
     for map_spec in run.maps:
         language = languages[map_spec.code]
-        missing = untranslated_text(map_spec, language, paths)
+        missing = untranslated_text(map_spec, language, paths, run.event)
         if missing:
             warnings.append(f"{map_spec.code}: no {language.code} translation in TRANSLATIONS for "
                             f"{', '.join(repr(m) for m in missing)}, so these stay in English")

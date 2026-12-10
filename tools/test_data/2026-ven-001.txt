@@ -190,6 +190,8 @@ GIS/2_Active_Data/221_phys/ven_phys_riv_ln_s3_osm_pp.sbx
 GIS/2_Active_Data/221_phys/ven_phys_riv_ln_s3_osm_pp.shp
 GIS/2_Active_Data/221_phys/ven_phys_riv_ln_s3_osm_pp.shp.xml
 GIS/2_Active_Data/221_phys/ven_phys_riv_ln_s3_osm_pp.shx
+GIS/2_Active_Data/223_popu/ven_popu_pop_ras_s1_ghs_pp_100m2025.tiff
+GIS/2_Active_Data/223_popu/ven_popu_pop_ras_s1_ghs_pp_100m2025.tiff.aux.xml
 GIS/2_Active_Data/229_stle/ven_stle_stl_pt_s0_naturalearth_pp_maincities.cpg
 GIS/2_Active_Data/229_stle/ven_stle_stl_pt_s0_naturalearth_pp_maincities.dbf
 GIS/2_Active_Data/229_stle/ven_stle_stl_pt_s0_naturalearth_pp_maincities.prj
