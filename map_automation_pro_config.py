@@ -373,20 +373,30 @@ LAYERS = [
     LayerSpec("elev_cst_ln_all", "_elev_cst_ln_*.shp", "211_elev", MAIN),
     LayerSpec("admn_ad0_ln_all_reference", "_admn_ad0_ln_*.shp", "202_admn", MAIN),
     LayerSpec("admn_ad0_ln_all_thematic", "_admn_ad0_ln_*.shp", "202_admn", MAIN),
-    LayerSpec("tran_rds_ln_natearth", "_tran_rds_ln_*_nat*earth*.shp", "232_tran", MAIN),
-    # One layer file per road class, so each class can come from its own file
-    # (some sources split roads by class, e.g. Venezuela's OSM roads).
-    LayerSpec("tran_rds_ln_natearth_prim", "_tran_rds_ln_*_nat*earth*.shp", "232_tran", MAIN),
-    LayerSpec("tran_rds_ln_natearth_sec", "_tran_rds_ln_*_nat*earth*.shp", "232_tran", MAIN),
+    # Roads: one layer file per source and road class, numbered by rank, so
+    # each class can come from its own file (some sources split roads by
+    # class, e.g. Venezuela's OSM roads). Natural Earth has two classes.
+    LayerSpec("tran_rds_ln_natearth_1prm", "_tran_rds_ln_*_nat*earth*.shp", "232_tran", MAIN),
+    LayerSpec("tran_rds_ln_natearth_2sec", "_tran_rds_ln_*_nat*earth*.shp", "232_tran", MAIN),
+    # Railways: any source (every feature drawn), or OSM main-line track only.
     LayerSpec("tran_rrd_ln_all", "_tran_rrd_ln_*.shp", "232_tran", MAIN),
+    LayerSpec("tran_rrd_ln_osm", "_tran_rrd_ln_*_osm*.shp", "232_tran", MAIN),
     LayerSpec("phys_riv_ln_natearth", "_phys_riv_ln_*_nat*earth*.shp", "221_phys", MAIN),
     LayerSpec("phys_lak_py_natearth", "_phys_lak_py_*_nat*earth*.shp", "221_phys", MAIN),
     # OpenStreetMap versions of the layers above: more detailed than Natural
     # Earth (made for 1:10,000,000 and smaller scales), for larger-scale maps.
     # Their layer files style on OSM's fclass field.
     LayerSpec("stle_stl_pt_osm_cap-city", "_stle_stl_pt_*_osm*.shp", "229_stle", MAIN),
-    LayerSpec("tran_rds_ln_osm_prim", "_tran_rds_ln_*_osm*.shp", "232_tran", MAIN),
-    LayerSpec("tran_rds_ln_osm_sec", "_tran_rds_ln_*_osm*.shp", "232_tran", MAIN),
+    LayerSpec("tran_rds_ln_osm_0mtw", "_tran_rds_ln_*_osm*.shp", "232_tran", MAIN),  # motorway and trunk
+    LayerSpec("tran_rds_ln_osm_1prm", "_tran_rds_ln_*_osm*.shp", "232_tran", MAIN),
+    LayerSpec("tran_rds_ln_osm_2sec", "_tran_rds_ln_*_osm*.shp", "232_tran", MAIN),
+    LayerSpec("tran_rds_ln_osm_3trt", "_tran_rds_ln_*_osm*.shp", "232_tran", MAIN),
+    LayerSpec("tran_rds_ln_osm_4unc", "_tran_rds_ln_*_osm*.shp", "232_tran", MAIN),
+    LayerSpec("tran_rds_ln_osm_5res", "_tran_rds_ln_*_osm*.shp", "232_tran", MAIN),
+    LayerSpec("tran_rds_ln_osm_6trk", "_tran_rds_ln_*_osm*.shp", "232_tran", MAIN),
+    LayerSpec("tran_rds_ln_osm_7svc", "_tran_rds_ln_*_osm*.shp", "232_tran", MAIN),
+    LayerSpec("tran_rds_ln_osm_8foo", "_tran_rds_ln_*_osm*.shp", "232_tran", MAIN),  # footway, path, pedestrian, steps
+    LayerSpec("tran_rds_ln_osm_9oth", "_tran_rds_ln_*_osm*.shp", "232_tran", MAIN),  # everything else
     LayerSpec("phys_riv_ln_osm", "_phys_riv_ln_*_osm*.shp", "221_phys", MAIN),
     LayerSpec("phys_lak_py_osm", "_phys_lak_py_*_osm*.shp", "221_phys", MAIN),
     LayerSpec("admn_ad1_ln_all_reference", "_admn_ad1_ln_*.shp", "202_admn", MAIN),
@@ -423,7 +433,7 @@ class LayerChoice(NamedTuple):
     layer file (e.g. Natural Earth or OpenStreetMap roads, which are styled
     on different fields). A map lists the choice's name, not its layers.
 
-    name   -- the name maps use in their layers, e.g. "tran_rds_ln_prim"
+    name   -- the name maps use in their layers, e.g. "tran_rds_ln_1prm"
     layers -- the LAYERS entries (same frame) it chooses between. The files
               matching any of their patterns are offered together, and the
               layer whose pattern the chosen file matches (the first, if
@@ -441,8 +451,10 @@ class LayerChoice(NamedTuple):
 
 LAYER_CHOICES = [
     LayerChoice("stle_stl_pt_cap-city", ("stle_stl_pt_natearth_cap-city", "stle_stl_pt_osm_cap-city")),
-    LayerChoice("tran_rds_ln_prim", ("tran_rds_ln_natearth_prim", "tran_rds_ln_osm_prim")),
-    LayerChoice("tran_rds_ln_sec", ("tran_rds_ln_natearth_sec", "tran_rds_ln_osm_sec")),
+    LayerChoice("tran_rds_ln_1prm", ("tran_rds_ln_natearth_1prm", "tran_rds_ln_osm_1prm")),
+    LayerChoice("tran_rds_ln_2sec", ("tran_rds_ln_natearth_2sec", "tran_rds_ln_osm_2sec")),
+    # OSM railway files match both patterns, so get the OSM layer file (listed first).
+    LayerChoice("tran_rrd_ln", ("tran_rrd_ln_osm", "tran_rrd_ln_all")),
     LayerChoice("phys_riv_ln", ("phys_riv_ln_natearth", "phys_riv_ln_osm")),
     LayerChoice("phys_lak_py", ("phys_lak_py_natearth", "phys_lak_py_osm")),
 ]
@@ -783,9 +795,10 @@ MAPS = [
         add_layers={
             "evnt_epi_pt_usgs": "carto_fea_py_all",  # on top, so never faded
             "evnt_shk_py_usgs": "admn_ad1_py_all_thematic",  # 50% transparent, over the admin polygons
-            "tran_rds_ln_prim": "elev_cst_ln_all",
-            "tran_rds_ln_sec": "elev_cst_ln_all",
-            "tran_rrd_ln_all": "elev_cst_ln_all",
+            "tran_rds_ln_osm_0mtw": "elev_cst_ln_all",  # OSM only: Natural Earth has no motorway class
+            "tran_rds_ln_1prm": "elev_cst_ln_all",
+            "tran_rds_ln_2sec": "elev_cst_ln_all",
+            "tran_rrd_ln": "elev_cst_ln_all",
         },
         language="EN",
     ),

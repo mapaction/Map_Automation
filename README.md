@@ -187,10 +187,9 @@ Natural Earth's fields. 31 roads, `type` "Road" (9) or "Unknown" (22): no
 Next to it, `npl_tran_rds_ln_s0_osm_pp_mainroads.shp` (25 MB) is the live
 OSM roads file (`npl_tran_rds_ln_s0_osm_pp_roads.shp`, 395 MB, 580,197
 roads) with only its main roads kept: `fclass` motorway, trunk, primary,
-secondary or tertiary, and their links (17,967 roads, all fields). Those are
-the classes the standard CMF's `tran_rds_ln_osm_prim-sec` and
-`tran_rds_ln_osm_web_prim-sec` styles draw. No Nepal map uses roads yet
-(only Venezuela's MA806 does).
+secondary or tertiary, and their links (17,967 roads, all fields): the
+classes of the standard CMF's road layer files `tran_rds_ln_osm_0mtw` to
+`_3trt`. No Nepal map uses roads yet (only Venezuela's MA806 does).
 
 The copy tool lists neither file, so they are never overwritten or
 removed.
@@ -238,22 +237,31 @@ done in the standard CMF:
 - `location`, not `inset`, for the Location map's layers.
 - Airports: `lrg-med` (not `lge-med`).
 - Separate files where sources have different attributes used in the
-  styling: roads (`tran_rds_ln_natearth_prim-sec`,
-  `tran_rds_ln_osm_prim-sec`) and lakes (`phys_lak_py_natearth`, one
+  styling: roads (see below) and lakes (`phys_lak_py_natearth`, one
   symbol; `phys_lak_py_osm`, which only draws features whose `fclass` is
   water, river or reservoir). The maps list a `LayerChoice` instead (see
   "Settings"), which offers both sources' files and uses the layer file of
   the one chosen.
-- One file per road class (Dec 2026, user's request), so each class can
-  come from its own file (Venezuela's OSM roads are split by class):
-  `tran_rds_ln_natearth_prim` / `_sec` and `tran_rds_ln_osm_prim` / `_sec`,
-  made from the `_prim-sec` files (kept) with one class each and a
-  definition query for it, so other roads are neither drawn nor labelled.
-  OSM primary roads include `motorway` and `motorway_link`, which the
-  `_prim-sec` file left out. No QGIS (`.qlr`) twins yet.
-- Railways have no styling attributes, so one file: `tran_rrd_ln_all` (the
-  old OSM railway symbol, now drawn for every feature, not only those with
-  `fclass` rail or narrow_gauge).
+- Roads (Dec 2026, user's design): one file per source and road class,
+  numbered by rank, each with a definition query for its class (so other
+  roads are neither drawn nor labelled), English labels, legend heading
+  "Roads", layer name "<label> (<source>)", no scale range, and a
+  placeholder data path in the CMF's own `2_Active_Data/232_tran` (the
+  script relinks it; a layer file with no data connection can't be
+  relinked). They replace every earlier road style. OSM (`fclass`):
+  `tran_rds_ln_osm_0mtw` (Motorway: motorway, trunk and links), `_1prm`,
+  `_2sec`, `_3trt` (with links), `_4unc` (unclassified, road, unknown:
+  OSM's `highway=road` is `road` or, from Geofabrik, `unknown`), `_5res`,
+  `_6trk` (track, track_grade1-5), `_7svc`, `_8foo` (footway, path,
+  pedestrian, steps) and `_9oth` (everything else, including blank
+  `fclass`: its query lists the other classes' values, so change it with
+  them). Natural Earth (`type`): `tran_rds_ln_natearth_1prm` (Bypass,
+  Major Highway, Secondary Highway) and `_2sec` (Beltway, Road, Unknown),
+  with the OSM symbols. No QGIS (`.qlr`) twins yet.
+- Railways have no styling attributes: `tran_rrd_ln_all` (the old OSM
+  railway symbol, drawn for every feature, any source) and
+  `tran_rrd_ln_osm` (the same symbol, OSM main-line track only: `fclass`
+  rail or narrow_gauge; not light rail, subway, tram, disused ...).
 - Small territories are not labelled (Nov 2026): the world admin 0 layers
   (`admn_adx_py_all_reference`, `admn_adx_py_all_location`) have the label
   rule `ROMNAM NOT IN ('Bird Island', 'Navassa Island', 'Bassas da India',
@@ -531,7 +539,7 @@ Everything you are likely to change is in `map_automation_pro_config.py`:
 | `FEATHER_LAYER`, `FEATHER_BACKGROUND` | The feather layer, and the global background polygon its data is made from. |
 | `FEATHER_STEPS`, `FEATHER_STEP_PT` | The feather's fade: how many stacked white fills, and how far apart (points on the page). |
 | `PREFERRED_DATASETS` | Which dataset to use when several match a layer. Any other layer with several matches is asked about. For a `LayerChoice`, the file can be given per view: `{"national": ..., "event": ...}`. |
-| `LAYER_CHOICES` | Layers that can come from several sources, each with its own layer file (Natural Earth or OpenStreetMap settlements, roads by class, rivers, lakes). A map lists the choice's name (e.g. `phys_riv_ln`); the files matching any of its layers' patterns are offered together, once per view, and the layer whose pattern the chosen file matches is used. Natural Earth suits 1:10,000,000 and smaller scales, OpenStreetMap larger ones. |
+| `LAYER_CHOICES` | Layers that can come from several sources, each with its own layer file (Natural Earth or OpenStreetMap settlements, primary and secondary roads, rivers, lakes; railways from OSM or any source). A map lists the choice's name (e.g. `phys_riv_ln`); the files matching any of its layers' patterns are offered together, once per view, and the layer whose pattern the chosen file matches is used. Natural Earth suits 1:10,000,000 and smaller scales, OpenStreetMap larger ones. |
 | `COUNTRY_NAME` | Country name on every map. `None` reads it from the admin 0 data, in the map language. |
 | `SOURCE_NAMES` | How data sources are written on the map, by language. English only where the project's `06_source.csv` lacks them (`naturalearth` → `Natural Earth`). |
 | `LOGOS_SUBFOLDER`, `LOGO_PLACEHOLDER_IMAGE`, `LOGO_GAP_MM`, `DONOR_LOGOS` | Donor logos: where they are, the placeholder picture they replace, the space between them, and each donor's logo file or folder. |

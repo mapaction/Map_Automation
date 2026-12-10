@@ -85,8 +85,10 @@ test copy edit. Then `6c51626` (9 Dec 2026, user's request): the shake
 intensity `evnt_shk_py_usgs.lyrx` and `.qlr` standardised to USGS
 ShakeMap's format (see "Known gaps", MA806). Then `603bf5a` (9 Dec 2026,
 user's design): `elev_hsh_ras_all.lyrx` given Multiply blending and a fixed
-0-180 stretch (see "Known gaps", Hillshade). Then `ff825e4` (9 Dec 2026,
-user's request): road layer files split per class (see "Known gaps"). The base project is emptied but not tidied with
+0-180 stretch (see "Known gaps", Hillshade). Then `ff825e4` (9 Dec 2026),
+`b4c26c8` and `7ea7666` (10 Dec 2026, user's design): every road layer file
+replaced by one per source and class, and `tran_rrd_ln_osm` added (see
+"Known gaps", Roads). The base project is emptied but not tidied with
 `tools/clean_template.py` (see "Known gaps"). The
 test copy's layouts and base project come from repo 3, not live (not in
 the manifest). The 2025 layouts' maps keep 16 Myanmar layers from the
@@ -337,7 +339,12 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
 - **Layer choices** (Dec 2026, user's design; README "Settings"):
   `LAYER_CHOICES` in the config groups layer files for one concept from
   different sources (Natural Earth / OSM: `stle_stl_pt_cap-city`,
-  `tran_rds_ln_prim`, `tran_rds_ln_sec`, `phys_riv_ln`, `phys_lak_py`).
+  `tran_rds_ln_1prm`, `tran_rds_ln_2sec`, `phys_riv_ln`, `phys_lak_py`;
+  railways `tran_rrd_ln`: OSM files match both members' patterns and get
+  the first, `tran_rrd_ln_osm`). OSM-only classes (e.g.
+  `tran_rds_ln_osm_0mtw`) are plain layers: on a map whose primary roads
+  are Natural Earth they would still draw from OSM data if it exists (no
+  national map has roads yet).
   Maps list the choice name; `find_data` (`resolve_layer_choices`) offers
   every file matching any member's pattern, **once per view**, and
   `apply_layer_choices` puts the matching member's name in the maps'
@@ -499,23 +506,32 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   (rewrites Pro's JSON byte for byte) was a throwaway, easy to redo. Several
   standard `.lyrx` (`admn_ad0/adx_ln_*`, `ad2`/`ad3` ...) already have the
   setting on with names matching no stroke, which Pro ignores; leave them.
-- Road layer files split per class (Dec 2026, user's request):
-  `tran_rds_ln_natearth_prim`/`_sec`, `tran_rds_ln_osm_prim`/`_sec` made in
-  the standard CMF from the `_prim-sec` files (kept) by a throwaway script
-  that rewrites Pro's JSON byte for byte (floats kept as written); OSM
-  primary adds `motorway`/`motorway_link`. **The classes need revisiting**
-  (user, Dec 2026): OSM primary lumps motorway, trunk and primary into one
-  "Primary road" symbol (the user's MA806 list had motorway/trunk,
-  primary, secondary: a separate `_mwy` file was offered); Natural Earth
-  has no trunk class (primary = Bypass, Major Highway, Secondary Highway;
-  secondary = Beltway, Road, Unknown). Committed in repo 3 as `ff825e4`
-  (not pushed); copied to the three test copies; no `.qlr` twins. MA806 has
-  primary and secondary roads and railways (above the coastline); in all
-  maps rivers are under lakes. Venezuela's test copy got the live OSM
+- Roads (10 Dec 2026, user's design; README "Layer file names"): the
+  standard CMF's road styles are one `.lyrx` per source and class:
+  `tran_rds_ln_osm_0mtw`, `_1prm`, `_2sec`, `_3trt`, `_4unc`, `_5res`,
+  `_6trk`, `_7svc`, `_8foo` (footway, path, pedestrian, steps: "foo" is
+  foot, not future), `_9oth` (catch-all, query `NOT IN` the others'
+  values `OR fclass IS NULL`), and `tran_rds_ln_natearth_1prm`, `_2sec`;
+  plus `tran_rrd_ln_osm` (rail, narrow_gauge). All old road styles were
+  removed (`b4c26c8`, `7ea7666`; `ff825e4`'s split is superseded). Made by
+  throwaway scripts from `tran_rds_ln_osm_web.lyrx` (rows 11-15 of the
+  user's spreadsheet `Desktop/lyrx_summary/road_styles_standard_cmf.xlsx`)
+  and `tran_rrd_ln_all.lyrx`, rewriting Pro's JSON byte for byte (floats
+  kept as written). Symbols of `_5res` to `_9oth` were chosen by Claude.
+  Checked in arcpy on Mozambique's full OSM roads (532,132): the ten
+  classes draw each road once. Placeholder data paths
+  (`2_Active_Data/232_tran/iso_tran_rds_ln_s0_osm_pp_roads.shp` etc.):
+  arcpy can't relink a layer file without a data connection. QGIS
+  `.qlr` twins not done (user: later). Copied to the three test copies.
+  MA806 has motorway, primary, secondary roads and railways (above the
+  coastline); in all maps rivers are under lakes. Venezuela's test copy got the live OSM
   roads (`_osm_pp_primary`, `_secondary`) and rivers (`_s3_osm_pp`, 76 MB
   `.shp`) via the copy tool; the Drive zip doesn't have them yet. The test
   railway file `ven_tran_rrd_ln_s3_osm_pp2.shp` also has subway, disused,
-  abandoned and construction lines (`tran_rrd_ln_all` draws all) and its
-  `pp2` isn't a permission code, so it is left out of the data sources.
+  abandoned and construction lines (`tran_rrd_ln_osm` leaves them out:
+  378 of 817 drawn; construction is 659 km against 604 km of rail, e.g.
+  all of Guárico's, the stalled Tinaco-Anaco and Encrucijada-Dos Caminos
+  lines: left off by design, user agreed 10 Dec 2026) and its `pp2` isn't a permission code, so it is left
+  out of the data sources.
 - Small admin 1 polygons are labelled as a numbered list placed by Pro
   (from the `.lyrx` label settings); on MA901 it sits partly over Colombia.

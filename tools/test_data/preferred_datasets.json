@@ -1,12 +1,14 @@
 {
-  "_about": "Testing only. Choices for each example project, used instead of asking when the script runs with --test-datasets: 'datasets' (layer name: file name) is added to the config's PREFERRED_DATASETS, 'features' (layer name: definition query) to PREFERRED_FEATURES, overriding them. Picked by Claude for testing; Venezuela's epicentre (the larger earthquake, magnitude 7.5) by the user. Natural Earth or OpenStreetMap (LAYER_CHOICES, chosen per view): for testing, assume the user picks the detailed source (OSM) for maps at scales larger than 1:2,000,000, i.e. the event maps (Venezuela's MA806 is 1:900,000), and Natural Earth otherwise (the national maps: Venezuela 1:5,200,000, Mozambique 1:4,800,000, Nepal 1:2,100,000). Railways (one layer file) follow the same rule.",
+  "_about": "Testing only. Choices for each example project, used instead of asking when the script runs with --test-datasets: 'datasets' (layer name: file name) is added to the config's PREFERRED_DATASETS, 'features' (layer name: definition query) to PREFERRED_FEATURES, overriding them. Picked by Claude for testing; Venezuela's epicentre (the larger earthquake, magnitude 7.5) by the user. Natural Earth or OpenStreetMap (LAYER_CHOICES, chosen per view): for testing, assume the user picks the detailed source (OSM) for maps at scales larger than 1:2,000,000, i.e. the event maps (Venezuela's MA806 is 1:900,000), and Natural Earth otherwise (the national maps: Venezuela 1:5,200,000, Mozambique 1:4,800,000, Nepal 1:2,100,000). Railways (LayerChoice tran_rrd_ln) follow the same rule.",
   "2026-ven-001": {
     "datasets": {
       "tran_air_pt_ourairports_lrg-med": "ven_tran_air_pt_s1_ourairports_pp.shp",
       "admn_ad1_py_all_reference": "ven_admn_ad1_py_s1_ine_pp_state_fixGeom.shp",
       "admn_ad1_py_all_thematic": "ven_admn_ad1_py_s1_ine_pp_state_fixGeom.shp",
       "admn_ad2_py_all_reference": "ven_admn_ad2_py_s1_ine_pp_municipality.shp",
-      "tran_rrd_ln_all": "ven_tran_rrd_ln_s3_osm_pp2.shp",
+      "tran_rrd_ln": {
+        "event": "ven_tran_rrd_ln_s3_osm_pp2.shp"
+      },
       "evnt_shk_py_usgs": "ven_evnt_shk_py_s3_usgs_pp_mi75.shp",
       "evnt_epi_pt_usgs": "ven_evnt_epi_pt_s3_usgs_pp.shp",
       "stle_stl_pt_cap-city": {
@@ -21,14 +23,13 @@
         "national": "ven_phys_lak_py_s1_naturalearth_pp.shp",
         "event": "ven_phys_lak_py_s3_osm_pp.shp"
       },
-      "tran_rds_ln_prim": {
-        "national": "ven_tran_rds_ln_s0_naturalearth_pp.shp",
+      "tran_rds_ln_1prm": {
         "event": "ven_tran_rds_ln_s1_osm_pp_primary.shp"
       },
-      "tran_rds_ln_sec": {
-        "national": "ven_tran_rds_ln_s0_naturalearth_pp.shp",
+      "tran_rds_ln_2sec": {
         "event": "ven_tran_rds_ln_s1_osm_pp_secondary.shp"
-      }
+      },
+      "tran_rds_ln_osm_0mtw": "ven_tran_rds_ln_s1_osm_pp_primary.shp"
     },
     "features": {
       "evnt_epi_pt_usgs": "id = 'us6000t7zp'"
