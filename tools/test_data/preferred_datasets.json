@@ -60,13 +60,19 @@
       "elev_hsh_ras_all": "moz_elev_hsh_ras_s0_gmted_pp_250m.tif",
       "tran_rrd_ln_all": "moz_tran_rrd_ln_s0_osm_pp_railways.shp",
       "stle_stl_pt_cap-city": {
-        "national": "moz_stle_stl_pt_s0_naturalearth_pp_maincities.shp"
+        "national": "moz_stle_stl_pt_s0_naturalearth_pp_maincities.shp",
+        "event": "moz_stle_stl_pt_s0_naturalearth_pp_maincities.shp"
       },
       "phys_riv_ln": {
-        "national": "moz_phys_riv_ln_s0_naturalearth_pp_rivers.shp"
+        "national": "moz_phys_riv_ln_s0_naturalearth_pp_rivers.shp",
+        "event": "moz_phys_riv_ln_s0_naturalearth_pp_rivers.shp"
       },
       "phys_lak_py": {
-        "national": "moz_phys_lak_py_s0_naturalearth_pp_waterbodies.shp"
+        "national": "moz_phys_lak_py_s0_naturalearth_pp_waterbodies.shp",
+        "event": "moz_phys_lak_py_s0_naturalearth_pp_waterbodies.shp"
+      },
+      "tran_rrd_ln": {
+        "event": "moz_tran_rrd_ln_s0_wfp_pp_railways.shp"
       }
     }
   }

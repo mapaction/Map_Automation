@@ -44,7 +44,10 @@ LOCAL_CHANGES = {
         "event_description.json",                         # language es; English and _ES texts; donors listed
         "GIS/2_Active_Data/211_elev/ven_elev_hsh_ras_s1_gmted_pp_250m.tif",  # remade: multidirectional, generalised
     },
-    "2026-moz-001": set(),
+    "2026-moz-001": {
+        "event_description.json",                         # hazard_category Flood added
+        "GIS/2_Active_Data/211_elev/moz_elev_hsh_ras_s0_gmted_pp_250m.tif",  # remade: live's holds elevations
+    },
     "2026-npl-001": {
         "GIS/2_Active_Data/211_elev/npl_elev_dem_ras_s0_srtm_pp_elevation90m.tif",  # masked to admin 0
         "GIS/2_Active_Data/211_elev/npl_elev_hsh_ras_s0_srtm_pp_hillshade90m.tif",  # masked to admin 0

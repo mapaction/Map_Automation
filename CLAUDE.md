@@ -90,7 +90,9 @@ user's design): `elev_hsh_ras_all.lyrx` given Multiply blending and a fixed
 replaced by one per source and class, and `tran_rrd_ln_osm` added (see
 "Known gaps", Roads). Then `8a5c27b` (10 Dec 2026, user's request):
 `popu_pop_ras_all.lyrx` added (see "Known gaps", Population). (Motorways
-were briefly made blue the same day; the user reverted to red.) The base project is emptied but not tidied with
+were briefly made blue the same day; the user reverted to red.) Then
+`257c4d4` (27 Dec 2026, user's request): `evnt_fld_py_all.lyrx` added
+(see "Known gaps", Floods). The base project is emptied but not tidied with
 `tools/clean_template.py` (see "Known gaps"). The
 test copy's layouts and base project come from repo 3, not live (not in
 the manifest). The 2025 layouts' maps keep 16 Myanmar layers from the
@@ -155,20 +157,23 @@ the folder is unzipped there and the symlinks are made by hand.
 
 ## Running and testing
 
-The questions (projections, a layout per view) are answered on stdin. For
-the standard test, pipe in the answers (UTM 19N, location map = same,
-layout 2 = `landscape_a3` for the national maps, 2 again for the event
-map); it builds the maps in `MAPS_TO_RUN` (now MA801 to MA806, all
-English; MA901, Spanish, needs Venezuela's `_ES` texts). For Mozambique (no
-`hazard_category`, so no MA803 to MA806 and one layout question) the answers are `"2", "36S",
-"0", "5"` (UTM 36S, `portrait_a3`). `--test-datasets` answers the dataset
+The questions (event area, projections, a layout per view) are answered on
+stdin. For the standard test, pipe in the answers (1 = event area automatic,
+UTM 19N, location map = same, layout 2 = `landscape_a3` for the national
+maps, 2 again for the event map); it builds the maps in `MAPS_TO_RUN` (now
+MA801 to MA806, all English; MA901, Spanish, needs Venezuela's `_ES`
+texts). For Mozambique (`hazard_category` Flood, added in the test copy,
+Dec 2026) the answers are `"2", "MZ06, MZ05, MZ03, MZ09, MZ04, MZ02", "2",
+"36S", "0", "5", "5"` (admin 1 regions: the user's test choice; UTM 36S,
+`portrait_a3` for both views). A run without event maps (Nepal) has no
+area question. `--test-datasets` answers the dataset
 and feature questions from `tools/test_data/preferred_datasets.json` (see
 "Data matching"). If a run stops early with odd answers, a dataset
 question probably ate a piped answer: add the layer to that file.
 
 ```
 Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
-"2", "19N", "0", "2", "2" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py --test-datasets
+"1", "2", "19N", "0", "2", "2" | & "C:\Program Files\ArcGIS\Pro\bin\Python\Scripts\propy.bat" map_automation_pro.py --test-datasets
 ```
 
 - PowerShell piping adds a BOM; `ask()` strips it. Piping from Git Bash into
@@ -233,7 +238,8 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   `EVENT_AREAS[disaster type]`, computed once per run by `event_area` in
   the Main map projection, clipped to the admin 0 polygons (user's rule), then `zoom_frames` rounds the scale up as
   usual). The disaster type is `hazard_category` from
-  `event_description.json` (lower-cased; `DISASTER_TYPE` overrides). A map
+  `event_description.json` (lower-cased; `DISASTER_TYPE` overrides); `start_run` stops
+  with instructions if neither gives one (user's rule, Dec 2026). A map
   code may have one `MapSpec` per `disaster_type`; `maps_for_disaster`
   picks the event's version, else the untyped one, else leaves the code
   out. `expand_layers` keys maps by (code, disaster type); `layers_from`
@@ -272,7 +278,9 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   `choose_feature` layers (the epicentre), the feature to show (may ask
   questions; the user asked for data questions first), clip the shake
   data to land (`_ocean_clipped` copy) and make the feather; set each map's language and admin name fields
-  (`set_languages`); ask the projections and a layout per view (each
+  (`set_languages`); if the run has event maps, ask how their area is
+  found (automatic or admin 1 regions: `choose_event_area_method`); ask
+  the projections and a layout per view (each
   question shows its area's width/height ratio in the Main map
   projection); clear the old outputs in test mode (stops
   with a message if a file is open in Pro); then build each map. Each of
@@ -445,11 +453,12 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   from statistics that could be the stored Bangladesh ones). 180 is flat
   ground's value in a hillshade with the usual 45° sun (255 x sin 45°), so
   with Multiply flat land is white (not darkened) and only shaded slopes
-  darken; it holds for hillshades made that way (Venezuela's new one;
-  Mozambique's and Nepal's live ones were made otherwise: user said leave
-  them). Copied to the
-  three test copies (the example zips on Google Drive don't have it yet,
-  nor Venezuela's new hillshade). Its `.qlr` twin is unchanged (0-254,
+  darken; it holds for hillshades made that way (Venezuela's and, 27 Dec 2026,
+  Mozambique's test ones; Nepal's live one was made otherwise: user said
+  leave it). Mozambique's live `_hsh_` file is really elevations, so its
+  test copy's was remade like Venezuela's (README "Files deliberately
+  different"; a `LOCAL_CHANGES` file). Copied to the
+  three test copies (and in the Drive zips since 27 Dec 2026). Its `.qlr` twin is unchanged (0-254,
   normal blend).
   The user considered Pro's Shaded Relief renderer and dropped it: its
   legend labels (0-255) can't be set. Lakes stay two files
@@ -518,16 +527,15 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   classify on `PARAMVALUE` (were `gridcode`) and point at
   `../../../../2_Active_Data/213_evnt/iso_evnt_shk_py_s3_usgs_pp_mi.shp`
   (were a 2023-tur-001 geodatabase feature class); text edits, Pro's
-  formatting kept. The example zips on Google Drive don't yet have that
-  layer file, nor Venezuela's `213_evnt` earthquake data (43 files, added
-  Nov 2026). Only earthquakes have
-  an `EVENT_AREAS` entry and MA803 to MA806. Its Location map is the national
+  formatting kept. Venezuela's `213_evnt` earthquake data (43 files)
+  was added in Nov 2026 (in the Drive zip since 27 Dec 2026). Earthquakes and floods have
+  an `EVENT_AREAS` entry and MA803 to MA806 (see "Floods" below). Its Location map is the national
   one (no event-area box beyond the layout's extent indicator). The shake
   is clipped to land (see "Views and disaster types"). The Spanish MMI class names in
   `TRANSLATIONS` were written by Claude. The standard CMF's
-  and Mozambique's `event_description.json` have no `hazard_category`
-  (Venezuela's and Nepal's do: Earthquake, Flash Flood); without it no
-  event maps are built.
+  `event_description.json` has no `hazard_category`, so the script stops
+  until one is added (the test copies have Earthquake, Flood (added to
+  Mozambique's, a `LOCAL_CHANGES` file; live has none) and Flash Flood).
 - **Nice to have, later:** admin line casings (wide lower stroke) cover
   neighbouring segments' lines. Symbol layer drawing fixes that, but the
   user found (9 Dec 2026) that turning it on exceeds their PC's GPU limit,
@@ -558,7 +566,7 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   MA803 to MA806 have motorway, primary, secondary roads and railways (above the
   coastline); in all maps rivers are under lakes. Venezuela's test copy got the live OSM
   roads (`_osm_pp_primary`, `_secondary`) and rivers (`_s3_osm_pp`, 76 MB
-  `.shp`) via the copy tool; the Drive zip doesn't have them yet. The test
+  `.shp`) via the copy tool. The test
   railway file `ven_tran_rrd_ln_s3_osm_pp2.shp` also has subway, disused,
   abandoned and construction lines (`tran_rrd_ln_osm` leaves them out:
   378 of 817 drawn; construction is 659 km against 604 km of rail, e.g.
@@ -581,7 +589,34 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   (30″, 0-3 ... 1,000-14,299), Nepal WorldPop 1 km (30″, 0-10 ...),
   Mozambique GHSL 1 km Mollweide (1 km), Nepal GHSL 100 m. Venezuela's
   test copy has `ven_popu_pop_ras_s1_ghs_pp_100m2025.tiff` (31 MB, a
-  `.tiff`: `.tif` patterns find `.tiff` too) and its `.aux.xml`; the
-  Drive zip doesn't yet, nor the new layer files. Mozambique and Nepal
-  test copies have no population data (no event maps there).
+  `.tiff`: `.tif` patterns find `.tiff` too) and its `.aux.xml`. Nepal's test copy
+  has no population data (no event maps there); Mozambique's has GHSL 1 km
+  (Dec 2026, for its flood maps).
   Spanish "Personas por píxel" is Claude's.
+- Floods (27 Dec 2026, user's design): MA803 is in general "Disaster
+  extent", titled per type ("Shake intensity", "Flood extent"); MA803 to
+  MA806 for each type are made by `_event_maps` from `DISASTER_MAPS` in the
+  config (the earthquake ones expand exactly as before). The flood layer
+  `evnt_fld_py_all` (pattern `_evnt_fld_py_*.shp`) is a new standard CMF
+  layer file, made by a throwaway script from the shake file's structure
+  with the live Mozambique MA009's symbol (blue 0,77,168, no outline, 50%
+  transparent, label "Flood extent", no field used; placeholder data path
+  `2_Active_Data/213_evnt/iso_evnt_fld_py_s1_unosat_pp_fld-extent.shp`):
+  committed in repo 3 as `257c4d4` (not pushed); no `.qlr` twin. The user asked for a
+  raster style at first, but MA009's data is polygons (live's only flood
+  raster is CIMA's `moz_evnt_flo_ras_...`, "flo" not "fld"). Flood extents
+  are scattered over the whole country, so the flood `EVENT_AREAS` entry is
+  `automatic=False`: the run asks "How would you like to define the full
+  extent of the affected area?" (1 automatic, only where automatic; 2 admin
+  1 regions, listed by `ADM1_PCODE` with the % of each region the hazard covers
+  (user's choice: not its share of the hazard): `choose_event_area_method`,
+  `admin1_overlaps`, `admin1_extent`); `EVENT_AREA` in the config skips it.
+  `event_area` clips with one `PairwiseClip` (the per-feature `intersect`
+  took over 10 minutes on Mozambique's 58,490 flood polygons; now 6 s).
+  Mozambique test copy: MA009's UNOSAT flood extent (20260123) and GHSL
+  1 km population added to its file list. Its event view (1:3,400,000)
+  uses Natural Earth and WFP railways by the testing rule; it has no roads
+  data (OSM roads left out for size), so the event maps have no roads.
+  Nepal's "Flash Flood" is a different type, with no event maps. The
+  three example zips on Google Drive were remade and uploaded on 27 Dec
+  2026, after these changes.

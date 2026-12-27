@@ -154,7 +154,7 @@ class Event:
     time_zone: str
     language: str      # country language (language_iso2), upper case as in field names (ADM1_EN)
     jpeg_dpi: int
-    disaster_type: str  # lower case, e.g. "earthquake" (DISASTER_TYPE, else hazard_category); "" if unknown
+    disaster_type: str  # lower case, e.g. "earthquake" (DISASTER_TYPE, else hazard_category); "" if unknown (start_run stops)
     data: dict         # the whole file, for the fields in each map language
 
     @classmethod
@@ -707,57 +707,215 @@ def choose_feature(spec, dataset, paths, preferred_features):
 # The area an "event" view map shows
 # =============================================================================
 
-def country_shape(admin0, spatial_reference):
-    """The affected country's admin 0 polygons as one geometry, in the
-    given projection."""
-    with arcpy.da.SearchCursor(str(admin0), ["SHAPE@"], spatial_reference=spatial_reference) as cursor:
-        shapes = [shape for (shape,) in cursor if shape is not None]
-    if not shapes:
-        raise SystemExit(f"{admin0.name} has no polygons, so the area of the event maps can't be worked out.")
-    country = shapes[0]
-    for shape in shapes[1:]:
-        country = country.union(shape)
-    return country
-
-
 def event_area(disaster_type, resolved, spatial_reference):
     """The extent (in the Main map projection) an "event" view map shows:
     the EVENT_AREAS features of the disaster's data, clipped to the affected
     country (admin 0 polygons), with a margin on every side. Stops the run
     if it can't be worked out."""
     area = cfg.EVENT_AREAS[disaster_type]
-    dataset = next((d for s, d in resolved.items() if s.layer == area.layer and s.frame == MAIN), None)
-    if dataset is None:
-        raise SystemExit(f"No data found for '{area.layer}', so the area of the {disaster_type} "
-                         "maps can't be worked out. Add the data, or leave those maps out of MAPS_TO_RUN.")
+    dataset = event_area_dataset(disaster_type, resolved)
     admin0 = admin0_dataset(resolved)
     if admin0 is None:
         raise SystemExit(f"No admin 0 polygons found for the country, so the area of the {disaster_type} "
                          "maps can't be clipped to it.")
-    country = country_shape(admin0, spatial_reference)
+    # One geoprocessing clip (spatial index) rather than a geometry operation
+    # per feature: flood data can have tens of thousands of polygons.
     where = area.where
+    clipped = "memory/event_area"
+    selection = None
     try:
-        with arcpy.da.SearchCursor(str(dataset), ["SHAPE@"], where or None,
-                                   spatial_reference=spatial_reference) as cursor:
-            shapes = [shape for (shape,) in cursor if shape is not None]
-    except RuntimeError as error:
+        selection = arcpy.management.MakeFeatureLayer(str(dataset), "event_area_selection", where or None)[0]
+        with arcpy.EnvManager(overwriteOutput=True, outputMFlag="Disabled", outputZFlag="Disabled"):
+            arcpy.analysis.PairwiseClip(selection, str(admin0), clipped)
+        with arcpy.da.SearchCursor(clipped, ["SHAPE@"], spatial_reference=spatial_reference) as cursor:
+            extents = [shape.extent for (shape,) in cursor if shape is not None and shape.area > 0]
+    except Exception as error:
         fields = ", ".join(field_names(dataset).values())
-        raise SystemExit(f"Could not select {where} in {dataset.name} ({error}), so the area of the "
-                         f"{disaster_type} maps can't be worked out. Its fields are: {fields}. The "
-                         f"layer file '{area.layer}' expects the standard format; choose other data "
-                         "for it.")
-    clipped = [shape.intersect(country, 4) for shape in shapes]  # 4: polygon result
-    extents = [shape.extent for shape in clipped if shape.area > 0]
+        raise SystemExit(f"Could not select {where or 'the features'} in {dataset.name} and clip them to "
+                         f"{admin0.name} ({error}), so the area of the {disaster_type} maps can't be "
+                         f"worked out. Its fields are: {fields}. The layer file '{area.layer}' expects "
+                         "the standard format; choose other data for it.")
+    finally:
+        for item in (selection, clipped):
+            if item is not None and arcpy.Exists(item):
+                arcpy.management.Delete(item)
     if not extents:
-        raise SystemExit(f"No features of {dataset.name} with {where} are inside {admin0.name}, so the "
-                         f"area of the {disaster_type} maps can't be worked out.")
+        raise SystemExit(f"No features of {dataset.name}{' with ' + where if where else ''} are inside "
+                         f"{admin0.name}, so the area of the {disaster_type} maps can't be worked out.")
     xmin, ymin = min(e.XMin for e in extents), min(e.YMin for e in extents)
     xmax, ymax = max(e.XMax for e in extents), max(e.YMax for e in extents)
     margin = area.margin * max(xmax - xmin, ymax - ymin)
-    print(f"  area of the {disaster_type} maps: {len(extents)} feature(s) of {dataset.name} with {where}, "
+    print(f"  area of the {disaster_type} maps: {len(extents)} feature(s) of {dataset.name}"
+          f"{' with ' + where if where else ''}, "
           f"clipped to {admin0.name}, plus {area.margin:.0%} on every side")
     return arcpy.Extent(xmin - margin, ymin - margin, xmax + margin, ymax + margin,
                         spatial_reference=spatial_reference)
+
+
+def event_area_dataset(disaster_type, resolved):
+    """The data of the disaster's EVENT_AREAS layer. Stops if there is none."""
+    area = cfg.EVENT_AREAS[disaster_type]
+    dataset = next((d for s, d in resolved.items() if s.layer == area.layer and s.frame == MAIN), None)
+    if dataset is None:
+        raise SystemExit(f"No data found for '{area.layer}', so the area of the {disaster_type} "
+                         "maps can't be worked out. Add the data, or leave those maps out of MAPS_TO_RUN.")
+    return dataset
+
+
+# =============================================================================
+# The area an "event" view map shows, from admin 1 regions the user chooses
+# =============================================================================
+
+@dataclass(frozen=True)
+class Admin1Region:
+    pcode: str
+    name: str
+    covered: float  # fraction of the region the disaster covers
+
+
+def admin1_data(resolved):
+    """(the admin 1 polygons, their P-code field). Stops if either is missing."""
+    admin1 = next((d for s, d in resolved.items()
+                   if s.layer.startswith("admn_ad1_py") and d.suffix.lower() == ".shp"), None)
+    if admin1 is None:
+        raise SystemExit("No admin 1 polygons found, so the affected admin 1 regions can't be listed.")
+    pcode = field_names(admin1).get("adm1_pcode")
+    if pcode is None:
+        raise SystemExit(f"{admin1.name} has no ADM1_PCODE field, so its regions can't be listed. "
+                         "Choose other admin 1 data.")
+    return admin1, pcode
+
+
+def admin1_overlaps(disaster_type, resolved, name_field):
+    """[Admin1Region], by P-code, with how much each overlaps the disaster
+    (the EVENT_AREAS features). Areas are geodesic."""
+    area = cfg.EVENT_AREAS[disaster_type]
+    dataset = event_area_dataset(disaster_type, resolved)
+    admin1, pcode = admin1_data(resolved)
+    name_field = field_names(admin1).get((name_field or "").lower(), pcode)
+    names, region_km2, hazard_km2 = {}, {}, {}
+    with arcpy.da.SearchCursor(str(admin1), [pcode, name_field, "SHAPE@"]) as cursor:
+        for code, name, shape in cursor:
+            if shape is not None:
+                names[str(code)] = str(name)
+                region_km2[str(code)] = region_km2.get(str(code), 0) + shape.getArea("GEODESIC", "SQUAREKILOMETERS")
+    print(f"  working out how much of each admin 1 region the {disaster_type} covers...", flush=True)
+    overlap, selection = "memory/event_overlap", None
+    try:
+        selection = arcpy.management.MakeFeatureLayer(str(dataset), "event_overlap_selection",
+                                                      area.where or None)[0]
+        with arcpy.EnvManager(overwriteOutput=True, outputMFlag="Disabled", outputZFlag="Disabled"):
+            arcpy.analysis.PairwiseIntersect([selection, str(admin1)], overlap)
+        with arcpy.da.SearchCursor(overlap, [pcode, "SHAPE@"]) as cursor:
+            for code, shape in cursor:
+                if shape is not None:
+                    hazard_km2[str(code)] = (hazard_km2.get(str(code), 0)
+                                             + shape.getArea("GEODESIC", "SQUAREKILOMETERS"))
+    except Exception as error:
+        raise SystemExit(f"Could not overlay {dataset.name} on {admin1.name} ({error}).")
+    finally:
+        for item in (selection, overlap):
+            if item is not None and arcpy.Exists(item):
+                arcpy.management.Delete(item)
+    return [Admin1Region(code, names[code],
+                         min(hazard_km2.get(code, 0) / region_km2[code], 1) if region_km2[code] else 0)
+            for code in sorted(names)]
+
+
+def percent(fraction):
+    """0.0004 -> '<0.1%', 0.123 -> '12.3%'."""
+    if 0 < fraction < 0.0005:
+        return "<0.1%"
+    return f"{fraction:.1%}"
+
+
+def ask_admin1_regions(regions, disaster_type):
+    """The P-codes of the regions the user says are affected."""
+    width = max(len(r.name) for r in regions)
+    print(f"\nAdmin 1 regions, with how much of each the {disaster_type} covers:")
+    print(f"       {'P-code':8} {'Name':{width}}  {'Covered':>8}")
+    for number, r in enumerate(regions, 1):
+        print(f"  {number:3}: {r.pcode:8} {r.name:{width}}  {percent(r.covered):>8}")
+    by_code = {r.pcode.upper(): r.pcode for r in regions}
+    while True:
+        answer = ask("Enter the numbers or P-codes of the affected regions, separated by commas "
+                     f"(e.g. 1, 3 or {regions[0].pcode}, {regions[-1].pcode}): ", "EVENT_AREA")
+        chosen, wrong = [], []
+        for item in filter(None, (part.strip() for part in answer.replace(";", ",").split(","))):
+            if item.isdigit() and 1 <= int(item) <= len(regions):
+                chosen.append(regions[int(item) - 1].pcode)
+            elif item.upper() in by_code:
+                chosen.append(by_code[item.upper()])
+            else:
+                wrong.append(item)
+        if wrong:
+            print(f"  Not in the list: {', '.join(wrong)}. Please try again.")
+        elif not chosen:
+            print("  Please enter at least one region.")
+        else:
+            return list(dict.fromkeys(chosen))
+
+
+def automatic_types():
+    """The disaster types whose area can be worked out automatically."""
+    return [t for t, a in cfg.EVENT_AREAS.items() if a.automatic]
+
+
+def choose_event_area_method(run, resolved, languages):
+    """How the full extent of the affected area is found: "auto", or the list
+    of affected admin 1 P-codes. From EVENT_AREA in the config, else asked."""
+    disaster_type = run.event.disaster_type
+    area = cfg.EVENT_AREAS[disaster_type]
+    codes = [m.code for m in run.maps if m.view == "event"]
+    event_map = next(m for m in run.maps if m.view == "event")
+    name_field = languages[event_map.code].label_fields.get("1")
+    setting = cfg.EVENT_AREA
+    if setting == "auto":
+        if not area.automatic:
+            raise SystemExit(f"EVENT_AREA = 'auto', but the area of a {disaster_type} can't be worked out "
+                             "automatically yet. Set EVENT_AREA to a list of admin 1 P-codes, or None to choose.")
+        return "auto"
+    if setting:
+        admin1, pcode = admin1_data(resolved)
+        known = {str(code).upper(): str(code) for (code,) in arcpy.da.SearchCursor(str(admin1), [pcode])}
+        wrong = [code for code in setting if str(code).upper() not in known]
+        if wrong:
+            raise SystemExit(f"EVENT_AREA: {', '.join(wrong)} not found in {admin1.name}. Its P-codes are: "
+                             f"{', '.join(sorted(known.values()))}")
+        return list(dict.fromkeys(known[str(code).upper()] for code in setting))
+
+    automatic = automatic_types()
+    only = f"only implemented for {', '.join(t + 's' for t in automatic) or 'no disaster type'} so far"
+    print(f"\nHow would you like to define the full extent of the affected area (the area "
+          f"{', '.join(codes)} show)?")
+    print(f"  1: automatically from the hazard extent ({only})")
+    print("  2: by specifying which admin 1 regions are affected")
+    while True:
+        choice = choose_number("Choose 1-2: ", 1, 2, "EVENT_AREA")
+        if choice == 1 and not area.automatic:
+            print(f"  Not available for a {disaster_type} yet. Please choose 2.")
+            continue
+        break
+    if choice == 1:
+        return "auto"
+    return ask_admin1_regions(admin1_overlaps(disaster_type, resolved, name_field), disaster_type)
+
+
+def admin1_extent(resolved, pcodes, spatial_reference, margin):
+    """The extent (in the Main map projection) of the given admin 1 regions,
+    with a margin (fraction of the larger side) on every side."""
+    admin1, pcode = admin1_data(resolved)
+    field = arcpy.AddFieldDelimiters(str(admin1), pcode)
+    where = f"{field} IN ({', '.join(repr(code) for code in pcodes)})"
+    with arcpy.da.SearchCursor(str(admin1), ["SHAPE@"], where, spatial_reference=spatial_reference) as cursor:
+        extents = [shape.extent for (shape,) in cursor if shape is not None]
+    if not extents:
+        raise SystemExit(f"No polygons of {admin1.name} with {where}.")
+    xmin, ymin = min(e.XMin for e in extents), min(e.YMin for e in extents)
+    xmax, ymax = max(e.XMax for e in extents), max(e.YMax for e in extents)
+    pad = margin * max(xmax - xmin, ymax - ymin)
+    print(f"  area of the event maps: admin 1 regions {', '.join(pcodes)}, plus {margin:.0%} on every side")
+    return arcpy.Extent(xmin - pad, ymin - pad, xmax + pad, ymax + pad, spatial_reference=spatial_reference)
 
 
 # =============================================================================
@@ -2542,8 +2700,17 @@ def start_run(project_folder=None, test_datasets=False):
     paths = ProjectPaths.from_root(root)
     event = Event.from_json(root / "event_description.json")
     print(f"Map automation for {event.operation_id} ({root})")
+    if not event.disaster_type:
+        raise SystemExit(
+            f"\nThe type of disaster is not given in {root / 'event_description.json'}.\n"
+            "Open that file in a text editor and add a line like this one before the last }, "
+            "with your disaster type:\n"
+            '    "hazard_category": "Flood"\n'
+            "(e.g. Earthquake, Flood, Flash Flood, Tropical Cyclone). Put a comma at the end of "
+            "the line above it.\n"
+            "Or set DISASTER_TYPE in map_automation_pro_config.py. Then run again.")
     from_where = "DISASTER_TYPE in the config" if cfg.DISASTER_TYPE else "hazard_category in event_description.json"
-    print(f"Disaster type {event.disaster_type or '(unknown)'} ({from_where}), "
+    print(f"Disaster type {event.disaster_type} ({from_where}), "
           f"country language {event.language or '(none)'}, GLIDE {event.glide}, "
           f"test mode {'ON' if cfg.TEST_MODE else 'off'}")
 
@@ -2669,10 +2836,13 @@ def find_data(run):
     return run, resolved, features
 
 
-def ask_questions(run, resolved, features):
-    """Ask the projections, then a layout for each view (unless set in the
-    config), saying how wide the view's area is compared with its height.
-    Returns the RunChoices used for every map."""
+def ask_questions(run, resolved, features, languages):
+    """Ask how the area of the event maps is found (if there are any), the
+    projections, then a layout for each view (unless set in the config),
+    saying how wide the view's area is compared with its height. Returns the
+    RunChoices used for every map."""
+    has_event = any(m.view == "event" for m in run.maps)
+    method = choose_event_area_method(run, resolved, languages) if has_event else None
     scramble_url = run.paths.data_scramble_sheet_url()
     main_projection = projection_setting(cfg.MAIN_MAP_PROJECTION, MAIN, "MAIN_MAP_PROJECTION", scramble_url)
     location_projection = projection_setting(cfg.LOCATION_MAP_PROJECTION, LOCATION,
@@ -2681,10 +2851,15 @@ def ask_questions(run, resolved, features):
     for view in dict.fromkeys(m.view for m in run.maps):
         codes = [m.code for m in run.maps if m.view == view]
         if view == "event":
-            event_extent = event_area(run.event.disaster_type, resolved, main_projection)
             area = cfg.EVENT_AREAS[run.event.disaster_type]
-            hint = shape_hint(f"the area of {', '.join(codes)} ({area.description} inside the country, plus "
-                              f"{area.margin:.0%} on every side)", event_extent)
+            if method == "auto":
+                event_extent = event_area(run.event.disaster_type, resolved, main_projection)
+                what = f"{area.description} inside the country"
+            else:
+                event_extent = admin1_extent(resolved, method, main_projection, area.margin)
+                what = f"admin 1 regions {', '.join(method)}"
+            hint = shape_hint(f"the area of {', '.join(codes)} ({what}, plus {area.margin:.0%} on every side)",
+                              event_extent)
         else:
             admin0 = admin0_dataset(resolved)
             hint = shape_hint(f"the country ({', '.join(codes)})",
@@ -2775,7 +2950,7 @@ def main():
     run, resolved, features = find_data(run)
     print("\nMap languages")
     languages = set_languages(run, resolved)
-    choices = ask_questions(run, resolved, features)
+    choices = ask_questions(run, resolved, features, languages)
     print()
     check_before_building(run, resolved, languages)
     print()

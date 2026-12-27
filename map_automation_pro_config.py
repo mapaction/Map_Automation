@@ -48,7 +48,7 @@ LAYOUT = None
 # Type of disaster, e.g. "earthquake". Maps made for one type only (MapSpec
 # disaster_type below) are built for this type. None reads it from
 # hazard_category in event_description.json (e.g. "Earthquake"; upper or
-# lower case doesn't matter).
+# lower case doesn't matter). The script stops if neither gives one.
 DISASTER_TYPE = None
 
 
@@ -112,6 +112,8 @@ TRANSLATIONS = {
         # Disaster types (hazard_category), after the country name in the heading
         "Earthquake": "Terremoto",
         "Flash flood": "Inundación repentina",
+        "Flood": "Inundación",
+        "Flood extent": "Extensión de la inundación",
         # Earthquakes (Modified Mercalli Intensity classes)
         "Shake intensity (MMI)": "Intensidad sísmica (MMI)",
         "Epicentre (magnitude {mag})": "Epicentro (magnitud {mag})",
@@ -371,6 +373,7 @@ LAYERS = [
     LayerSpec("evnt_epi_pt_usgs", "_evnt_epi_pt_*.shp", "213_evnt", MAIN,
               choose_feature=("mag", "place")),
     LayerSpec("evnt_shk_py_usgs", "_evnt_shk_py_*.shp", "213_evnt", MAIN),
+    LayerSpec("evnt_fld_py_all", "_evnt_fld_py_*.shp", "213_evnt", MAIN),
     LayerSpec("stle_stl_pt_natearth_cap-city", "_stle_stl_pt_*_nat*earth*.shp", "229_stle", MAIN),
     LayerSpec("tran_air_pt_ourairports_lrg-med", "_tran_air_pt_*.shp", "232_tran", MAIN),
     LayerSpec("tran_por_pt_worldports", "_tran_por_pt_*.shp", "232_tran", MAIN,
@@ -491,11 +494,17 @@ class EventArea(NamedTuple):
     margin      -- space added on every side, as a fraction of the area's
                    larger side (width or height)
     description -- what the area is, for the layout question
+    automatic   -- False: the features' extent is not a useful area (e.g.
+                   flood detections scattered over the whole country), so
+                   the user must choose admin 1 regions (EVENT_AREA below).
+                   The features still give each region's overlap with the
+                   disaster, shown in that question.
     """
     layer: str
     where: str
     margin: float
     description: str
+    automatic: bool = True
 
 
 # Disaster type (lower case, as DISASTER_TYPE) -> how its area is found.
@@ -505,7 +514,17 @@ EVENT_AREAS = {
     # the standard layer file is classified on.
     "earthquake": EventArea("evnt_shk_py_usgs", "PARAMVALUE >= 6", 0.05,
                             "shake intensity VI (Strong) or more"),
+    # Every flood extent polygon (any source: UNOSAT, Copernicus EMS, ...).
+    # Not automatic: detections are scattered over the whole country.
+    "flood": EventArea("evnt_fld_py_all", "", 0.05, "the flooded areas", automatic=False),
 }
+
+# How the full extent of the affected area (the area of "event" view maps)
+# is found. None asks at the start of the run. "auto" works it out from the
+# disaster's data (EVENT_AREAS; only where automatic). A list of admin 1
+# P-codes (e.g. ["MZ03", "MZ05"]) uses those regions, plus EVENT_AREAS'
+# margin.
+EVENT_AREA = None
 
 # Each map frame is zoomed to the full extent of this layer, then its scale is
 # multiplied (the Location map shows a wider area than the country itself) and
@@ -809,79 +828,149 @@ MAPS = [
         remove_layers=["elev_dem_ras_all", "elev_hsh_ras_all"],
         language="EN",
     ),
-    # Situation overview: the disaster itself, over the area it hit
-    # ("event" view). Each disaster type has its own MA803 to MA806.
-    # Earthquake: MA802 with the shake map and epicentre, roads and
-    # railways, and the admin boundaries in the thematic style (grey, not
-    # the reference style's purple: on this map they are not the subject).
-    MapSpec(
-        code="MA803",
-        output_name="situation-overview-shake-intensity",
-        title="Shake intensity",
-        summary="Shake intensity of the earthquake (Modified Mercalli Intensity) and its epicentre",
-        view="event",
+]
+
+
+
+# --- Event maps: MA803 to MA806 for each disaster type -------------------------
+# Situation overview: the disaster itself, over the area it hit ("event"
+# view). They are the same for every disaster type except for the
+# disaster's own layers, so each type is described once in DISASTER_MAPS
+# below and its four maps are made from that (_event_maps):
+#   MA803 "Disaster extent", titled for the type (e.g. "Shake intensity",
+#         "Flood extent"): MA802 with the disaster's layers, the hillshade
+#         directly above its main layer (Multiply blending shades it), roads
+#         and railways, and the admin boundaries in the thematic style (grey,
+#         not the reference style's purple: here they are not the subject)
+#   MA804 MA803 with the topography (DEM, under the hillshade) instead of the
+#         disaster's main layer
+#   MA805 MA803 without the disaster's main layer and the hillshade, with
+#         admin 2 boundaries. As on MA802, the admin areas are the subject,
+#         so the reference style.
+#   MA806 MA803 with the population instead of the disaster's main layer
+# A disaster type needs an EVENT_AREAS entry too (how the maps' area is found).
+
+
+class DisasterMaps(NamedTuple):
+    """What MA803 to MA806 show for one disaster type.
+
+    disaster_type -- lower case, as in EVENT_AREAS (e.g. "flood")
+    disaster      -- the disaster in the summaries ("... affected by the flood")
+    title         -- MA803's title: its name for the disaster extent
+    output_name   -- MA803's output name (in its file names)
+    summary       -- MA803's summary
+    main_layer    -- the disaster's main layer (e.g. the shake map), which
+                     MA804 to MA806 replace or remove
+    layers        -- the disaster's layers on MA803, each with the layer it
+                     goes directly above (main_layer above the admin 1
+                     polygons; other layers, such as the epicentre, stay on
+                     MA804 to MA806)
+    """
+    disaster_type: str
+    disaster: str
+    title: str
+    output_name: str
+    summary: str
+    main_layer: str
+    layers: dict
+
+
+DISASTER_MAPS = [
+    DisasterMaps(
         disaster_type="earthquake",
-        layers_from="MA802",
-        replace_layers={
-            "admn_ad0_ln_all_reference": "admn_ad0_ln_all_thematic",
-            "admn_ad1_ln_all_reference": "admn_ad1_ln_all_thematic",
-            "admn_ad1_py_all_reference": "admn_ad1_py_all_thematic",
-        },
-        add_layers={
+        disaster="earthquake",
+        title="Shake intensity",
+        output_name="situation-overview-shake-intensity",
+        summary="Shake intensity of the earthquake (Modified Mercalli Intensity) and its epicentre",
+        main_layer="evnt_shk_py_usgs",
+        layers={
             "evnt_epi_pt_usgs": "carto_fea_py_all",  # on top, so never faded
             "evnt_shk_py_usgs": "admn_ad1_py_all_thematic",  # 50% transparent, over the admin polygons
-            "elev_hsh_ras_all": "evnt_shk_py_usgs",  # above the shake map: its Multiply blending shades it
-            "tran_rds_ln_0mtw": "elev_cst_ln_all",
-            "tran_rds_ln_1prm": "elev_cst_ln_all",
-            "tran_rds_ln_2sec": "elev_cst_ln_all",
-            "tran_rrd_ln": "elev_cst_ln_all",
         },
-        language="EN",
     ),
-    # MA803 with the topography (DEM, under the hillshade) instead of the shake map
-    MapSpec(
-        code="MA804",
-        output_name="affected-area-overview-with-admin1-and-topography",
-        title="Affected area overview with {admin1} and topography",
-        summary="Area affected by the earthquake, with admin 1 boundaries and topography",
-        view="event",
-        disaster_type="earthquake",
-        layers_from="MA803",
-        replace_layers={"evnt_shk_py_usgs": "elev_dem_ras_all"},
-        language="EN",
-    ),
-    # MA803 with admin 2 boundaries, without the shake map and hillshade. As
-    # on MA802, the admin areas are the subject, so the reference style.
-    MapSpec(
-        code="MA805",
-        output_name="affected-area-overview-with-admin1-and-admin2",
-        title="Affected area overview with {admin1} and {admin2}",
-        summary="Area affected by the earthquake, with admin 1 and admin 2 boundaries",
-        view="event",
-        disaster_type="earthquake",
-        layers_from="MA803",
-        remove_layers=["evnt_shk_py_usgs", "elev_hsh_ras_all"],
-        replace_layers={
-            "admn_ad0_ln_all_thematic": "admn_ad0_ln_all_reference",
-            "admn_ad1_ln_all_thematic": "admn_ad1_ln_all_reference",
-            "admn_ad1_py_all_thematic": "admn_ad1_py_all_reference",
+    DisasterMaps(
+        disaster_type="flood",
+        disaster="flood",
+        title="Flood extent",
+        output_name="situation-overview-flood-extent",
+        summary="Extent of the flood",
+        main_layer="evnt_fld_py_all",
+        layers={
+            "evnt_fld_py_all": "admn_ad1_py_all_thematic",  # 50% transparent, over the admin polygons
         },
-        add_layers={
-            "admn_ad2_ln_all_reference": "phys_lak_py",  # under the admin 1 lines
-            "admn_ad2_py_all_reference": "admn_ad0_py_all_thematic",  # under the admin 1 polygons
-        },
-        language="EN",
-    ),
-    # MA803 with the population instead of the shake map
-    MapSpec(
-        code="MA806",
-        output_name="affected-area-population-density",
-        title="Population density",
-        summary="Population (people per pixel) in the area affected by the earthquake",
-        view="event",
-        disaster_type="earthquake",
-        layers_from="MA803",
-        replace_layers={"evnt_shk_py_usgs": "popu_pop_ras_all"},
-        language="EN",
     ),
 ]
+
+
+def _event_maps(d):
+    """MA803 to MA806 for one DisasterMaps."""
+    return [
+        MapSpec(
+            code="MA803",
+            output_name=d.output_name,
+            title=d.title,
+            summary=d.summary,
+            view="event",
+            disaster_type=d.disaster_type,
+            layers_from="MA802",
+            replace_layers={
+                "admn_ad0_ln_all_reference": "admn_ad0_ln_all_thematic",
+                "admn_ad1_ln_all_reference": "admn_ad1_ln_all_thematic",
+                "admn_ad1_py_all_reference": "admn_ad1_py_all_thematic",
+            },
+            add_layers={
+                **d.layers,
+                "elev_hsh_ras_all": d.main_layer,
+                "tran_rds_ln_0mtw": "elev_cst_ln_all",
+                "tran_rds_ln_1prm": "elev_cst_ln_all",
+                "tran_rds_ln_2sec": "elev_cst_ln_all",
+                "tran_rrd_ln": "elev_cst_ln_all",
+            },
+            language="EN",
+        ),
+        MapSpec(
+            code="MA804",
+            output_name="affected-area-overview-with-admin1-and-topography",
+            title="Affected area overview with {admin1} and topography",
+            summary=f"Area affected by the {d.disaster}, with admin 1 boundaries and topography",
+            view="event",
+            disaster_type=d.disaster_type,
+            layers_from="MA803",
+            replace_layers={d.main_layer: "elev_dem_ras_all"},
+            language="EN",
+        ),
+        MapSpec(
+            code="MA805",
+            output_name="affected-area-overview-with-admin1-and-admin2",
+            title="Affected area overview with {admin1} and {admin2}",
+            summary=f"Area affected by the {d.disaster}, with admin 1 and admin 2 boundaries",
+            view="event",
+            disaster_type=d.disaster_type,
+            layers_from="MA803",
+            remove_layers=[d.main_layer, "elev_hsh_ras_all"],
+            replace_layers={
+                "admn_ad0_ln_all_thematic": "admn_ad0_ln_all_reference",
+                "admn_ad1_ln_all_thematic": "admn_ad1_ln_all_reference",
+                "admn_ad1_py_all_thematic": "admn_ad1_py_all_reference",
+            },
+            add_layers={
+                "admn_ad2_ln_all_reference": "phys_lak_py",  # under the admin 1 lines
+                "admn_ad2_py_all_reference": "admn_ad0_py_all_thematic",  # under the admin 1 polygons
+            },
+            language="EN",
+        ),
+        MapSpec(
+            code="MA806",
+            output_name="affected-area-population-density",
+            title="Population density",
+            summary=f"Population (people per pixel) in the area affected by the {d.disaster}",
+            view="event",
+            disaster_type=d.disaster_type,
+            layers_from="MA803",
+            replace_layers={d.main_layer: "popu_pop_ras_all"},
+            language="EN",
+        ),
+    ]
+
+
+MAPS += [spec for d in DISASTER_MAPS for spec in _event_maps(d)]

@@ -143,6 +143,10 @@ the datasets the script's layers could match (any source, so several
 candidates for most layers), the layer files, symbol sets, `06_source.csv`
 and the donor logo, as for Venezuela (layer files aside: see below). Things to know:
 
+- Mozambique's flood extent (`moz_evnt_fld_py_s0_UNOSAT_pp_fld-extent-20260123`,
+  58,490 polygons, the live MA009's) and population (GHSL 1 km, Mollweide;
+  WorldPop 100 m, 93 MB, left out for size) were added in Dec 2026 for its
+  flood maps.
 - Left out for size: Mozambique's SRTM DEM (2.2 GB) and SRTM hillshade
   (1.1 GB) and OSM roads (190 MB); Nepal's 30 m DEM (155 MB), OSM roads
   (395 MB; a 25 MB main-roads version is included), government rivers (270 MB) and lakes (95 MB), and the
@@ -216,6 +220,22 @@ and are never overwritten by the copy tool (`LOCAL_CHANGES` in it):
 | `event_description.json` | `language_iso2` is `es` (the country language; the live file says `en`); disclaimer and donor credit translated to English; Spanish versions added (`default_disclaimer_text_ES`, `default_donor_credits_ES`, `donors_ES`); `donors` set to `["the United States"]` (the live file's list is empty, but its maps show the US flag). |
 | `211_elev/ven_elev_hsh_ras_s1_gmted_pp_250m.tif` | Remade (Dec 2026, user's choice). Live's hillshade was made from the degree-based DEM without a degrees-to-metres scale, so slopes were exaggerated about 100,000 times (speckled, half black). The new one: the DEM averaged over 3 x 3 cells (about 580 m), GDAL multidirectional hillshade (scale 111120, z factor 2, edges computed), then put back on the DEM's grid (bilinear); Byte, 0 = no data, DEFLATE, overviews. Its `.aux.xml` is removed from the test copy and its file list. |
 | `32_Map_Templates/321_arcpro/*.pagx`, `arcpro_templates_automation.aprx` | From the standard CMF (not live): its 2025 layouts, with room made for the disclaimer and QR caption, and an empty base project. The base project is also tidied with `tools/clean_template.py`: old tool and notebook history and broken connections (to the project the template was made in) removed; default geodatabase and toolbox set to `GIS/6_Pro_Default_Files`. The script also tidies every project it makes, whatever the template. |
+
+In the Mozambique test copy (Dec 2026), `event_description.json` has `"hazard_category": "Flood"` added (the live file has none; its GLIDE number is a flood's). The script stops without a disaster type. Never overwritten by the copy tool.
+
+`211_elev/moz_elev_hsh_ras_s0_gmted_pp_250m.tif` is remade too (27 Dec
+2026, user's choice). Live's file is not a hillshade: it holds elevations
+(-5 to 2,346 m, Int16, Web Mercator), so the hillshade style (0-180 stretch,
+Multiply) drew it as a greyscale elevation ramp. The new one is made from the
+test copy's GMTED DEM as Venezuela's: the DEM averaged over 3 x 3 cells
+(about 700 m), GDAL multidirectional hillshade (scale 111120, z factor 2,
+edges computed), back on the DEM's grid (bilinear); Byte, 0 = no data,
+DEFLATE, overviews (11 to 237, mean 180). The scale is metres per degree at
+the equator, as for Venezuela; at Mozambique's 10-27 S a degree of longitude
+is 89-98% of that, so east-west slopes are slightly understated. Its live
+sidecars (`.tfw`, `.ovr`, `.aux.xml`, `.clr`, `.xml`, `.lyrx`) are removed
+from the test copy and its file list. The unused `..._250m_box.tif` stays as
+in live.
 
 In the Nepal test copy (Nov 2026), to simulate a better data scramble:
 
@@ -375,12 +395,20 @@ The questions, in order:
    magnitude 7.5 and 7.2: choose one, or `0` for both). These come first,
    as the data chosen (e.g. the shake map) sets the area of the disaster
    maps, which the layout question needs.
-2. **Main map projection:** ArcGIS Pro default (latitude/longitude, WGS
+2. **Area of the event maps** (only if the run has event maps): "How would
+   you like to define the full extent of the affected area?" `1`:
+   automatically from the hazard extent (only for disaster types whose
+   `EVENT_AREAS` entry is automatic: so far earthquakes); `2`: by choosing
+   the affected admin 1 regions. Choosing `2` lists the regions by P-code
+   (`ADM1_PCODE`), each with how much of it the disaster covers (% of
+   the region's area), then asks for their numbers
+   or P-codes, separated by commas. `EVENT_AREA` in the config skips it.
+3. **Main map projection:** ArcGIS Pro default (latitude/longitude, WGS
    1984), a UTM zone (e.g. `19N`; the project's Data Scramble Sheet lists
    it), or an EPSG/ESRI code.
-3. **Location map projection:** the same options, plus `0` for "same as the
+4. **Location map projection:** the same options, plus `0` for "same as the
    Main map".
-4. **Layout**, once for each view in the run (see "Views and disaster
+5. **Layout**, once for each view in the run (see "Views and disaster
    types"): one of the `.pagx` files in
    `GIS/3_Mapping/32_Map_Templates/321_arcpro`: the standard CMF's 2025
    layouts, `landscape_` or `portrait_` and `a0`, `a3` or `tabloid`.
@@ -389,10 +417,12 @@ The questions, in order:
    maps, the disaster's area for event maps). The layouts' maps still hold
    layers from the project they were made in; the script removes them.
 
-For the Venezuela test: UTM `19N`, `0` (same as Main map), `2`
-(`landscape_a3`) for MA801 and MA802, `2` again for MA803 to MA806. A run with no
-event map (e.g. Nepal, a flash flood, so MA803 to MA806 are left out) has one layout
-question.
+For the Venezuela test: `1` (automatic area), UTM `19N`, `0` (same as Main
+map), `2` (`landscape_a3`) for MA801 and MA802, `2` again for MA803 to MA806.
+For Mozambique (a flood): `2`, then the regions `MZ06, MZ05, MZ03, MZ09, MZ04, MZ02`,
+UTM `36S`, `0`, `5` (`portrait_a3`) twice. A run with no event map (e.g.
+Nepal, a flash flood, so MA803 to MA806 are left out) has no area question and
+one layout question.
 
 ## Views and disaster types
 
@@ -406,18 +436,37 @@ Each map has a **view**, which sets the area its Main map shows
   or more (VI, Strong: the yellow area and above on the map), clipped to
   the country's admin 0 polygons (so shaking out at sea or across a border
   doesn't widen the map), plus a margin of 5% of the area's larger side on
-  every side. The area's data is found even for a map that doesn't show
-  it (e.g. the shake map, for MA806's population).
+  every side. For a **flood** there is no automatic rule: detections
+  (and false ones, and permanent water) are scattered over the whole
+  country, so their extent is about the whole country. The user chooses
+  the affected admin 1 regions instead (see "Running the script"), and the
+  area is their extent plus the same margin. This choice is offered for
+  earthquakes too. The area's data is found even for a map that doesn't
+  show it (e.g. the shake map, for MA806's population).
 
 The Location map shows the region in both.
 
 The **disaster type** comes from `hazard_category` in
 `event_description.json` (e.g. `Earthquake`), or `DISASTER_TYPE` in the
-config. The same map differs by disaster type (a shake map for an
+config. If neither gives one, the script stops at the start and says how to
+add it (the standard CMF's `event_description.json` has no `hazard_category`). The same map differs by disaster type (a shake map for an
 earthquake, a flood extent for a flood...), so a map code can have one
 `MapSpec` per type (`disaster_type`). A map is built in the version for
 the event's disaster type; a code with no version for it is left out, with
-a note. So far only MA803 to MA806 for earthquakes exist.
+a note. MA803 to MA806 exist for earthquakes and floods. They are the same
+for every type except for the disaster's own layers, so the config describes
+each type once (`DISASTER_MAPS`: MA803's title, its main layer and the
+layers it adds) and makes its four maps from that (`_event_maps`). MA803 is
+in general "Disaster extent", titled for each type: "Shake intensity",
+"Flood extent".
+
+**Floods:** `evnt_fld_py_all` is the flood extent polygons from any source
+(UNOSAT, Copernicus EMS, CIMA...: one blue symbol, 50% transparent, no field
+used), a layer file added to the standard CMF (Dec 2026), made from the
+style of the live Mozambique MA009. The flood MA803 is MA802 plus the flood
+extent, the hillshade above it, roads and railways, and thematic admin
+styles, as for an earthquake (without the epicentre); MA804 to MA806 replace
+or remove the flood extent as the earthquake maps do the shake map.
 
 **MA803, "Shake intensity"** (situation overview, earthquake; was MA806
 "Macroseismic shakemap" until 10 Dec 2026): MA802
@@ -558,7 +607,9 @@ Everything you are likely to change is in `map_automation_pro_config.py`:
 | `MAPS_TO_RUN` | Map codes to build, e.g. `["MA901"]`. `None` builds all. |
 | `MAIN_MAP_PROJECTION`, `LOCATION_MAP_PROJECTION`, `LAYOUT` | Answers to the start-up questions. `None` asks; e.g. `"UTM 19N"`, `"SAME"`, `"landscape_a3"` skip the question. `LAYOUT` can also be set per view, e.g. `{"national": "portrait_a3", "event": "landscape_a3"}`. |
 | `DISASTER_TYPE` | The disaster type (e.g. `"earthquake"`). `None` reads `hazard_category` from `event_description.json`. |
-| `VIEWS`, `EVENT_AREAS` | The views maps can have, and how the area of an event map is found for each disaster type (layer, which features, margin). See "Views and disaster types". |
+| `VIEWS`, `EVENT_AREAS` | The views maps can have, and how the area of an event map is found for each disaster type (layer, which features, margin, whether it can be automatic). See "Views and disaster types". |
+| `EVENT_AREA` | How the area of the event maps is found: `None` asks, `"auto"` uses `EVENT_AREAS`, a list of admin 1 P-codes uses those regions. |
+| `DISASTER_MAPS` | What MA803 to MA806 show for each disaster type (MA803's title and output name, the disaster's main layer and added layers). |
 | `PREFERRED_FEATURES` | For layers showing one feature of their data (e.g. one epicentre): the feature to show, as a query, instead of asking. |
 | `LEGEND_LABELS`, `LEGEND_VISIBLE_CLASSES_ONLY` | Legend labels for layers whose layer file has none (e.g. the epicentre, with its magnitude); layers whose legend lists only the classes on the map (the shake intensity). |
 | `LANGUAGE_NAMES`, `TRANSLATIONS` | Languages maps can be made in (with each one's own name), and translations of the fixed English text (legend labels, "Data Sources"...). See "Languages". |
@@ -598,8 +649,10 @@ disclaimer, donor credit and donors in each map language, JPEG resolution) come 
   only, with USGS's shake map and epicentre of the magnitude 7.5
   earthquake. **MA804** (topography), **MA805** (admin 1 and 2) and
   **MA806** (population density) build for Venezuela too (10 Dec 2026).
-  Other disaster types have none of these yet. Their Location map is the
-  same as the national maps'.
+  The flood versions of MA803 to MA806 build for Mozambique (27 Dec 2026,
+  `portrait_a3`), with UNOSAT's flood extent of 23 Jan 2026 (the data of
+  the live MA009) and six chosen provinces. Other disaster types have
+  none of these yet. The Location map is the same as the national maps'.
 - The script has only been run in the test copy so far. A run as a
   notebook inside ArcGIS Pro (in the live Venezuela project and the test
   copy) hung while building the first map, which is why it is a script
