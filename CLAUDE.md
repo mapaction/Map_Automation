@@ -16,7 +16,8 @@ README.md first for the user-facing picture.
   - `map_automation_pro_config.py`: settings.
   - `run_map_automation.bat`: double-click launcher for non-Python users.
     Finds Pro's `InstallDir` in the registry (HKLM, then HKCU; default
-    `C:\Program Files\ArcGIS\Pro\`), runs the script from `%~dp0` (the
+    `C:\Program Files\ArcGIS\Pro\`; piped through
+    `%SystemRoot%\System32\find.exe`, as a bare `find` can be Git's), runs the script from `%~dp0` (the
     link's folder, not the target's, so a symlinked `.bat` finds the
     example project) and pauses at the end. CRLF line endings
     (`.gitattributes`). Write it with the Write tool, not Git Bash, which
@@ -69,7 +70,9 @@ gone from the test copy (still in live; leave them). The base project is
 standard CMF because the script needs one; it is empty (no maps or
 layouts). On the user's branch `add-map-automation-notebook` of repo 3
 (commits `b455c66`, `24c1ec2`, `634065c`, 12 Nov 2026, `4e47ec2` and `ff6b6bd`;
-not pushed)
+all of the branch pushed to the user's fork `fork` =
+`MapActionHarryMD/default-crash-move-folder` on 27 Dec 2026, its upstream;
+not to `mapaction`'s `origin`, no pull request)
 the changes from `master` are:
 that base project added, with its maps and old layouts removed; the notebook and
 `blank_template_for_running_Jupyter_automation.aprx` removed; at the
@@ -143,7 +146,13 @@ the folder is unzipped there and the symlinks are made by hand.
   Ask the user before each upload. The user's folder (the zips get its
   sharing): `rclone copy ..\2026-ven-001.zip gdrive:
   --drive-root-folder-id 1auF9PEoyUWLgyvp3YEsLJoin4JLtnSqO`, run from
-  PowerShell (replaces the file, keeping its link). **Never read
+  PowerShell (replaces the file, keeping its link). `--tester` (27 Dec 2026)
+  writes `../<project>_tester.zip` for end users with no repo: it adds
+  real copies of the script, the config (`TEST_MODE = False`) and the
+  `.bat` to `GIS/7_Python/map_automation/`, so unzip + double-click is
+  all they do. Venezuela's and Mozambique's are on Drive (links in
+  `cmf_examples/README.txt`); remake and re-upload them after changing
+  the script or the examples. **Never read
   `%APPDATA%\rclone\rclone.conf` or print its contents** (it holds the
   user's Google token); never run `rclone config show`. If the link
   changes, update `cmf_examples/README.txt`. The remote uses rclone's
@@ -436,7 +445,7 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
 
 - Layer file names changed in the standard CMF (Nov 2026, user's rules;
   README "Layer file names"), committed on branch
-  `add-map-automation-notebook` as `634065c` (not pushed): renames (`port`→`por`, `lake`→`lak`, `eqsi`→`shk`,
+  `add-map-automation-notebook` as `634065c`: renames (`port`→`por`, `lake`→`lak`, `eqsi`→`shk`,
   `lcov`→`lnd`, `inset`→`location`, `tran_rrd_ln_osm`→`_all`, with the
   matching `3124_qgis/*.qlr`), four added from live Venezuela
   (`admn_ad0_py_all_location`/`_thematic` with labels switched to
@@ -448,7 +457,7 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   drawn **above** the DEM with Multiply blending, at 100% opacity; the DEM
   keeps its layer file (30% transparent, auto-fitted stretch). The standard
   CMF's `elev_hsh_ras_all.lyrx` was edited as JSON (Pro's formatting kept;
-  `603bf5a`, not pushed): `blendingMode` Multiply, `stretchType`
+  `603bf5a`): `blendingMode` Multiply, `stretchType`
   MinimumMaximum with a custom 0-180 range (was standard deviations n 2.5,
   from statistics that could be the stored Bangladesh ones). 180 is flat
   ground's value in a hillshade with the usual 45° sun (255 x sin 45°), so
@@ -523,7 +532,7 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   `211_elev/ven_elev_dem_ras_s1_gmted_pp_250m_utm19n_hlsdh.tif`, now
   moved to `211_elev/TempStoreJupyter/`, so its link is broken; not in the
   test copy (which has `ven_elev_hsh_ras_s1_gmted_pp_250m.tif`). Standard CMF, Dec 2026 (user's request, `6c51626` on
-  `add-map-automation-notebook`, not pushed): `evnt_shk_py_usgs.lyrx` and `.qlr`
+  `add-map-automation-notebook`): `evnt_shk_py_usgs.lyrx` and `.qlr`
   classify on `PARAMVALUE` (were `gridcode`) and point at
   `../../../../2_Active_Data/213_evnt/iso_evnt_shk_py_s3_usgs_pp_mi.shp`
   (were a 2023-tur-001 geodatabase feature class); text edits, Pro's
@@ -576,7 +585,7 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
 - Small admin 1 polygons are labelled as a numbered list placed by Pro
   (from the `.lyrx` label settings); on MA901 it sits partly over Colombia.
 - Population (10 Dec 2026, user's design): `popu_pop_ras_all.lyrx` in the
-  standard CMF (`8a5c27b`, not pushed), made by Claude from the standard DEM
+  standard CMF (`8a5c27b`), made by Claude from the standard DEM
   layer file's structure and the live MA006's classify colorizer (7
   classes: first transparent, cyan to blue to magenta; MA006's own
   limits were 1, 50, 250 ...). Placeholder data path
@@ -602,7 +611,7 @@ Set-Location cmf_examples\2026-ven-001\GIS\7_Python\map_automation
   with the live Mozambique MA009's symbol (blue 0,77,168, no outline, 50%
   transparent, label "Flood extent", no field used; placeholder data path
   `2_Active_Data/213_evnt/iso_evnt_fld_py_s1_unosat_pp_fld-extent.shp`):
-  committed in repo 3 as `257c4d4` (not pushed); no `.qlr` twin. The user asked for a
+  committed in repo 3 as `257c4d4`; no `.qlr` twin. The user asked for a
   raster style at first, but MA009's data is polygons (live's only flood
   raster is CIMA's `moz_evnt_flo_ras_...`, "flo" not "fld"). Flood extents
   are scattered over the whole country, so the flood `EVENT_AREAS` entry is

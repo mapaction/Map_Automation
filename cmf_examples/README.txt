@@ -23,6 +23,17 @@ All three are in one Google Drive folder:
 (Uploaded with rclone, which replaces each file in place on later uploads,
 so these links stay the same.)
 
+Tester versions (for people who only run the script: unzip anywhere,
+double-click GIS\7_Python\map_automation\run_map_automation.bat; they
+hold real copies of the script, settings with TEST_MODE = False, and the
+.bat; made with "python tools/zip_example.py <project> --tester"):
+
+2026-ven-001_tester.zip
+    https://drive.google.com/file/d/11AKwHo4Fzy1PumFCXyJhzOdN4ahSHScx/view
+
+2026-moz-001_tester.zip
+    https://drive.google.com/file/d/1-PaE6Zv1-VSjB1JfQu5IOJrD8d87R3ra/view
+
 
 1) Download
 -----------

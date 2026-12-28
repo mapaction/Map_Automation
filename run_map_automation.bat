@@ -7,8 +7,8 @@ setlocal
 
 rem Find ArcGIS Pro (all-users install, then a per-user install).
 set "PRODIR="
-for /f "tokens=2,*" %%a in ('reg query "HKLM\SOFTWARE\ESRI\ArcGISPro" /v InstallDir 2^>nul ^| find "InstallDir"') do set "PRODIR=%%b"
-if not defined PRODIR for /f "tokens=2,*" %%a in ('reg query "HKCU\SOFTWARE\ESRI\ArcGISPro" /v InstallDir 2^>nul ^| find "InstallDir"') do set "PRODIR=%%b"
+for /f "tokens=2,*" %%a in ('reg query "HKLM\SOFTWARE\ESRI\ArcGISPro" /v InstallDir 2^>nul ^| "%SystemRoot%\System32\find.exe" "InstallDir"') do set "PRODIR=%%b"
+if not defined PRODIR for /f "tokens=2,*" %%a in ('reg query "HKCU\SOFTWARE\ESRI\ArcGISPro" /v InstallDir 2^>nul ^| "%SystemRoot%\System32\find.exe" "InstallDir"') do set "PRODIR=%%b"
 if not defined PRODIR set "PRODIR=C:\Program Files\ArcGIS\Pro\"
 if not "%PRODIR:~-1%"=="\" set "PRODIR=%PRODIR%\"
 set "PROPY=%PRODIR%bin\Python\Scripts\propy.bat"
